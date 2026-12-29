@@ -72,8 +72,15 @@ export default function MenuPage() {
 
   useEffect(() => {
     loadData();
-    const unsub = subscribeRealtime(() => loadData());
-    const poll = setInterval(() => loadData(), 15000);
+    // Em produção (Supabase), evita gastar o limite de 200 conexões WebSocket simultâneas
+    // com alunos que só estão olhando o cardápio — usa polling leve a cada 8s + atualização ao voltar à aba.
+    // O Realtime instantâneo fica reservado para /caixa, /cozinha e /pedido/:id!
+    const unsub = !isSupabaseConfigured ? subscribeRealtime(() => loadData()) : null;
+    const poll = setInterval(() => loadData(), 8000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadData();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     const clock = setInterval(() => setNow(new Date()), 1000);
 
     try {
@@ -91,6 +98,7 @@ export default function MenuPage() {
     return () => {
       unsub?.();
       clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
       clearInterval(clock);
     };
   }, []);
