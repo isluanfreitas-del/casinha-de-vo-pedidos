@@ -3,6 +3,7 @@ import {
   Plus,
   Minus,
   Pencil,
+  Copy,
   Trash2,
   Layers,
   X,
@@ -76,6 +77,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
   function openEditModal(prod) {
     setEditing({
       id: prod.id,
+      isDuplicate: false,
       name: prod.name,
       description: prod.description || '',
       category: prod.category,
@@ -90,6 +92,27 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
       prep_station: prod.prep_station || 'cozinha',
       flavorsText: (prod.flavors || []).join(', '),
       sort_order: prod.sort_order ?? 100,
+    });
+  }
+
+  function openDuplicateModal(prod) {
+    setEditing({
+      id: null,
+      isDuplicate: true,
+      name: `${prod.name} (Cópia)`,
+      description: prod.description || '',
+      category: prod.category,
+      emoji: prod.emoji || '🍽️',
+      normal_price: String(prod.normal_price),
+      promo_price: String(prod.promo_price),
+      stock_mode: prod.stock_mode,
+      stock_qty: prod.stock_qty,
+      stock_pool_id: prod.stock_pool_id || pools[0]?.id || '',
+      is_available: true,
+      is_active: true,
+      prep_station: prod.prep_station || 'cozinha',
+      flavorsText: (prod.flavors || []).join(', '),
+      sort_order: (prod.sort_order ?? 100) + 1,
     });
   }
 
@@ -393,6 +416,14 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
                     <button
                       type="button"
+                      onClick={() => openDuplicateModal(prod)}
+                      className="p-2 rounded-lg hover:bg-[#FBF3E7] text-[#5C3D2E] cursor-pointer"
+                      title="Duplicar produto (copia todos os dados para criar outro rápido)"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEditModal(prod)}
                       className="p-2 rounded-lg hover:bg-[#FBF3E7] text-[#5C3D2E] cursor-pointer"
                       title="Editar produto"
@@ -421,7 +452,11 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
           <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-[#EBDCCB]">
             <div className="px-5 py-4 bg-[#FBF3E7] border-b border-[#EBDCCB] flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-[#3A2218]">
-                {editing.id ? 'Editar Produto' : 'Cadastrar Novo Produto'}
+                {editing.id
+                  ? 'Editar Produto'
+                  : editing.isDuplicate
+                  ? 'Duplicar Produto'
+                  : 'Cadastrar Novo Produto'}
               </h3>
               <button
                 type="button"
@@ -439,6 +474,10 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   <input
                     type="text"
                     required
+                    autoFocus
+                    onFocus={(e) => {
+                      if (editing.isDuplicate) e.target.select();
+                    }}
                     value={editing.name}
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                     placeholder="Ex: Pastel de Carne"
