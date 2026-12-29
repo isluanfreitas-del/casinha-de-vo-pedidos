@@ -159,6 +159,20 @@ export function buildWhatsAppOrderUrl(order, settings) {
   return `https://wa.me/${storeWa}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
+export function shortCustomerName(fullName) {
+  const parts = String(fullName || 'Cliente')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length <= 1) return parts[0] || 'Cliente';
+  // Se o segundo termo for preposição curta ("de", "da", "do", "dos", "das"), pula para o sobrenome real
+  const preps = new Set(['de', 'da', 'do', 'dos', 'das', 'e']);
+  if (parts.length >= 3 && preps.has(parts[1].toLowerCase())) {
+    return `${parts[0]} ${parts[2]}`;
+  }
+  return `${parts[0]} ${parts[1]}`;
+}
+
 export function buildWhatsAppCustomerChatUrl(order, message = '') {
   const phone = normalizePhoneBR(order.customer_whatsapp);
   if (!phone) return '';
@@ -173,4 +187,33 @@ export function buildWhatsAppReadyText(order) {
 
 export function buildWhatsAppReadyUrl(order) {
   return buildWhatsAppCustomerChatUrl(order, buildWhatsAppReadyText(order));
+}
+
+/**
+ * Abre o WhatsApp do cliente SEM acumular dezenas de abas "Compartilhe no WhatsApp":
+ * - mode === 'app' (padrão Windows): abre direto no WhatsApp Desktop via protocolo whatsapp:// (ZERO abas novas!)
+ * - mode === 'web': reutiliza sempre a MESMA única aba do WhatsApp Web ('casinha_whatsapp_tab')
+ */
+export function openWhatsAppDirect(phoneRaw, message = '', mode = 'app') {
+  const phone = normalizePhoneBR(phoneRaw);
+  if (!phone) return false;
+
+  const encoded = message ? `&text=${encodeURIComponent(message)}` : '';
+
+  if (mode === 'app') {
+    const appUrl = `whatsapp://send?phone=${phone}${encoded}`;
+    // Usa link temporário para acionar o protocolo nativo sem criar nenhuma aba no Chrome
+    const a = document.createElement('a');
+    a.href = appUrl;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+  }
+
+  // Modo WhatsApp Web: reutiliza sempre o mesmo nome de janela/aba
+  const webUrl = `https://web.whatsapp.com/send?phone=${phone}${encoded}`;
+  window.open(webUrl, 'casinha_whatsapp_tab');
+  return true;
 }

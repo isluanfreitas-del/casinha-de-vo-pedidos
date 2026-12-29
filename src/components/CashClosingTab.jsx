@@ -10,6 +10,8 @@ import {
   TrendingUp,
   Wallet,
   ArrowLeftRight,
+  Mic,
+  MessageCircle,
 } from 'lucide-react';
 import {
   resetDailyCounter,
@@ -17,6 +19,7 @@ import {
   updateOrderPaymentMethod,
   updateStoreSettings,
 } from '../lib/store';
+import { enqueueVoiceAnnouncement } from '../lib/sound';
 import { formatBRL, formatOrderNumber, formatTimeBR, getBahiaParts } from '../lib/format';
 
 const PAYMENT_PILLS = [
@@ -31,6 +34,8 @@ export default function CashClosingTab({
   settings,
   cashSession,
   onCashSessionChange,
+  caixaPrefs,
+  onCaixaPrefsChange,
   onRefresh,
   onTestPrint,
   onPrintClosing,
@@ -550,6 +555,70 @@ export default function CashClosingTab({
             </div>
           </div>
         )}
+      </section>
+
+      {/* Preferências deste Computador: Voz em Fila + WhatsApp sem acumular abas */}
+      <section className="bg-white rounded-2xl border border-[#EBDCCB] p-5 shadow-xs space-y-4">
+        <div className="flex items-center gap-2">
+          <Mic className="w-5 h-5 text-[#9B2B1B]" />
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#3A2218]">
+              Anúncio por Voz em Fila & WhatsApp (deste computador)
+            </h3>
+            <p className="text-xs text-[#7A5948]">
+              100% gratuito usando a voz do navegador — fala um pedido de cada vez em ordem, sem atropelar.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] p-3.5 space-y-2.5">
+            <label className="block text-xs font-extrabold text-[#3A2218]">
+              🗣️ Quando falar o pedido em voz alta no caixa?
+            </label>
+            <select
+              value={caixaPrefs?.voiceMode || 'off'}
+              onChange={(e) => onCaixaPrefsChange?.({ voiceMode: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-bold"
+            >
+              <option value="off">Desligado (somente bipes)</option>
+              <option value="ready_only">Somente quando ficar PRONTO p/ retirada</option>
+              <option value="pix_only">Somente quando chegar Pix p/ conferir</option>
+              <option value="all">Todos (Conferir Pix + Prontos p/ retirada)</option>
+            </select>
+            <button
+              type="button"
+              onClick={() =>
+                enqueueVoiceAnnouncement('Pedido 10, Maria Eduarda, pronto para retirada.')
+              }
+              className="px-3.5 py-1.5 rounded-lg bg-[#3A2218] hover:bg-[#24130C] text-white text-xs font-bold cursor-pointer"
+            >
+              🔊 Testar exemplo de voz
+            </button>
+          </div>
+
+          <div className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] p-3.5 space-y-2.5">
+            <label className="block text-xs font-extrabold text-[#3A2218] flex items-center gap-1.5">
+              <MessageCircle className="w-4 h-4 text-emerald-700" />
+              <span>Como abrir o WhatsApp ao avisar cliente?</span>
+            </label>
+            <select
+              value={caixaPrefs?.whatsappMode || 'app'}
+              onChange={(e) => onCaixaPrefsChange?.({ whatsappMode: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-bold"
+            >
+              <option value="app">
+                App WhatsApp do Windows (RECOMENDADO — não abre nenhuma aba no Chrome)
+              </option>
+              <option value="web">
+                WhatsApp Web no navegador (reutiliza sempre 1 única aba)
+              </option>
+            </select>
+            <p className="text-[11px] text-[#7A5948]">
+              Acaba com o acúmulo de abas "Compartilhe no WhatsApp" no Chrome!
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* Configurações Gerais e Impressora */}

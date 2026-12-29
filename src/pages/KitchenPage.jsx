@@ -11,6 +11,9 @@ import {
   Maximize2,
   Minimize2,
   Sun,
+  History,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 import {
   fetchStoreBundle,
@@ -20,7 +23,12 @@ import {
 } from '../lib/store';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { formatElapsed, formatOrderNumber, formatTimeBR } from '../lib/format';
-import { playPixReportedSound, unlockAudio } from '../lib/sound';
+import {
+  clearKitchenRingQueue,
+  enqueueKitchenPhoneRing,
+  playKitchenRetroRingOnce,
+  unlockAudio,
+} from '../lib/sound';
 
 const CATEGORY_ORDER = ['Pastéis', 'Beijus', 'Salgados', 'Cafés', 'Doces', 'Bebidas'];
 
@@ -57,6 +65,7 @@ export default function KitchenPage() {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [summaryFilter, setSummaryFilter] = useState('all'); // all | cozinha | balcao
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wakeLocked, setWakeLocked] = useState(false);
@@ -85,12 +94,15 @@ export default function KitchenPage() {
         }
         initializedRef.current = true;
       } else {
-        for (const o of todayOrders) {
-          if (o.status === 'preparing' && !knownPreparingRef.current.has(o.id)) {
-            knownPreparingRef.current.add(o.id);
-            if (soundEnabled) {
-              playPixReportedSound(0.4);
-            }
+        // Ordena novos pedidos pela numeração para tocar em fila respeitando a ordem exata
+        const newlyArrived = todayOrders
+          .filter((o) => o.status === 'preparing' && !knownPreparingRef.current.has(o.id))
+          .sort((a, b) => a.order_number - b.order_number);
+
+        for (const o of newlyArrived) {
+          knownPreparingRef.current.add(o.id);
+          if (soundEnabled) {
+            enqueueKitchenPhoneRing();
           }
         }
       }
@@ -162,6 +174,19 @@ export default function KitchenPage() {
       orders
         .filter((o) => o.status === 'ready')
         .sort((a, b) => b.order_number - a.order_number),
+    [orders]
+  );
+
+  // Histórico completo de pedidos já finalizados pela cozinha (Prontos + Entregues)
+  const historyOrders = useMemo(
+    () =>
+      orders
+        .filter((o) => ['ready', 'delivered'].includes(o.status))
+        .sort((a, b) => {
+          const tA = new Date(a.ready_at || a.updated_at || a.created_at).getTime();
+          const tB = new Date(b.ready_at || b.updated_at || b.created_at).getTime();
+          return tB - tA;
+        }),
     [orders]
   );
 
@@ -239,6 +264,31 @@ export default function KitchenPage() {
     }
   }
 
+  async function handleReturnToPreparing(order) {
+    if (busyId) return;
+    if (
+      order.status === 'delivered' &&
+      !window.confirm(
+        `O pedido ${formatOrderNumber(order.order_number)} já consta como ENTREGUE no caixa. Deseja mesmo voltar ele para Em Preparo?`
+      )
+    ) {
+      return;
+    }
+    setBusyId(order.id);
+    try {
+      // Marca como já conhecido para não tocar telefone de novo ao devolver manualmente
+      knownPreparingRef.current.add(order.id);
+      await updateOrderStatus(
+        order.id,
+        'preparing',
+        'Cozinha retornou o pedido para Em Preparo (conferência)'
+      );
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#1F1510] text-[#FFF8EF] flex items-center justify-center p-6">
@@ -307,12 +357,28 @@ export default function KitchenPage() {
 
             <button
               type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-[#FFF8EF] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer touch-manipulation"
+              title="Ver histórico de pedidos marcados como prontos e conferir/desfazer"
+            >
+              <History className="w-4 h-4 text-[#F4B942]" />
+              <span>Histórico</span>
+              {historyOrders.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#F4B942] text-[#26160F] text-[10px] font-black">
+                  {historyOrders.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 unlockAudio();
                 setAudioUnlocked(true);
                 setSoundEnabled((v) => {
                   const next = !v;
-                  if (next) playPixReportedSound(0.3);
+                  if (next) playKitchenRetroRingOnce(0.35);
+                  else clearKitchenRingQueue();
                   return next;
                 });
               }}
@@ -365,12 +431,12 @@ export default function KitchenPage() {
             onClick={() => {
               unlockAudio();
               setAudioUnlocked(true);
-              playPixReportedSound(0.3);
+              playKitchenRetroRingOnce(0.35);
             }}
             className="w-full py-3 px-4 rounded-2xl bg-[#F4B942] text-[#2B150B] font-extrabold text-sm flex items-center justify-center gap-2 shadow cursor-pointer"
           >
             <Volume2 className="w-5 h-5" />
-            <span>Toque aqui para ativar o aviso sonoro de novos pedidos</span>
+            <span>Toque aqui para ativar o toque de telefone (3s) para novos pedidos</span>
           </button>
         )}
 
@@ -601,6 +667,107 @@ export default function KitchenPage() {
           </section>
         )}
       </main>
+      {/* MODAL DE HISTÓRICO DA COZINHA (CONFERIR ITENS E DESFAZER "PRONTO") */}
+      {historyOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 overflow-hidden overscroll-none">
+          <div className="bg-[#2A1B14] text-[#FFF8EF] w-full max-w-3xl max-h-[90vh] rounded-3xl border-2 border-[#5B3B2B] shadow-2xl flex flex-col overflow-hidden animate-fade-up">
+            <div className="px-5 py-4 bg-[#1F140E] border-b border-[#4A2E21] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <History className="w-5 h-5 text-[#F4B942]" />
+                <div>
+                  <h2 className="font-display text-lg font-extrabold leading-tight">
+                    Histórico da Cozinha — Hoje ({historyOrders.length})
+                  </h2>
+                  <p className="text-xs text-[#D6B89C]">
+                    Confira os itens de qualquer pedido já finalizado ou volte para Em Preparo se marcou sem querer
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
+              {historyOrders.length === 0 ? (
+                <p className="text-center text-sm text-[#D6B89C] py-12">
+                  Nenhum pedido marcado como pronto ainda hoje.
+                </p>
+              ) : (
+                historyOrders.map((o) => {
+                  const isDelivered = o.status === 'delivered';
+                  return (
+                    <div
+                      key={o.id}
+                      className="rounded-2xl bg-[#FFFDF9] text-[#3A2218] border border-[#E5D3BE] p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFE2D2]">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-display text-2xl font-black text-[#9B2B1B]">
+                            {formatOrderNumber(o.order_number)}
+                          </span>
+                          <div>
+                            <p className="font-extrabold text-sm leading-tight">
+                              {o.customer_name}
+                            </p>
+                            <p className="text-[11px] text-[#7A5948]">
+                              Pronto às {formatTimeBR(o.ready_at || o.updated_at)} •{' '}
+                              {o.origin === 'balcao' ? 'Balcão' : 'Online'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
+                              isDelivered
+                                ? 'bg-sky-100 text-sky-900'
+                                : 'bg-emerald-100 text-emerald-900'
+                            }`}
+                          >
+                            {isDelivered ? '🔵 Entregue' : '🟢 Pronto'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyId)}
+                            onClick={() => handleReturnToPreparing(o)}
+                            className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer touch-manipulation"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Voltar p/ Preparo</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {(o.items || []).map((it, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2.5 py-1 rounded-lg bg-[#FBF3E7] border border-[#EAD7C0] text-xs font-bold text-[#3A2218]"
+                          >
+                            {it.qty}x {it.name}
+                            {it.flavor ? ` (${it.flavor})` : ''}
+                          </span>
+                        ))}
+                      </div>
+
+                      {o.notes && (
+                        <p className="text-xs font-bold bg-amber-100 text-amber-950 px-2.5 py-1.5 rounded-lg">
+                          📝 OBS: {o.notes}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

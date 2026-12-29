@@ -48,16 +48,16 @@ function playTone(freq, startOffset, duration, volume = 0.25, type = 'sine') {
 }
 
 /**
- * Som 1: Campainha dupla suave — Pagamento Pix informado aguardando conferência (Amarelo)
+ * Som 1 (Caixa): Campainha dupla suave — Pagamento Pix aguardando conferência (Amarelo)
  */
 export function playPixReportedSound(volume = 0.35) {
   playTone(659.25, 0, 0.22, volume, 'triangle'); // E5
   playTone(880.0, 0.16, 0.36, volume, 'triangle'); // A5
-  playTone(1318.5, 0.16, 0.28, volume * 0.35, 'sine'); // harmônico
+  playTone(1318.5, 0.16, 0.28, volume * 0.35, 'sine');
 }
 
 /**
- * Som 2: Conclusão — Pedido pronto para entrega (Verde)
+ * Som 2 (Caixa): Conclusão — Pedido pronto para entrega (Verde)
  */
 export function playOrderReadySound(volume = 0.3) {
   playTone(523.25, 0, 0.15, volume, 'sine'); // C5
@@ -66,25 +66,199 @@ export function playOrderReadySound(volume = 0.3) {
 }
 
 /**
- * Som 3: Lembrete discreto — Pedido aguardando conferência há mais de 3 minutos
+ * Som 3 (Caixa): Lembrete discreto — Pedido aguardando conferência há mais de 3 minutos
  */
 export function playReminderSound(volume = 0.25) {
   playTone(440, 0, 0.16, volume, 'sine');
   playTone(392, 0.18, 0.22, volume, 'sine');
 }
 
+// ============================================================================
+// TOQUE DE TELEFONE ANTIGO NA COZINHA (3 SEGUNDOS, EM FILA COM 2s DE PAUSA)
+// ============================================================================
+let kitchenRingQueueCount = 0;
+let isKitchenRinging = false;
+let kitchenRingTimer = null;
+
+function playRetroPhoneBurst(ctx, startOffset, durationSec, volume = 0.45) {
+  const start = ctx.currentTime + startOffset;
+  const end = start + durationSec;
+
+  // Dois osciladores clássicos de campainha telefônica (440Hz + 480Hz + harmônico metálico)
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const osc3 = ctx.createOscillator();
+  osc1.type = 'triangle';
+  osc2.type = 'triangle';
+  osc3.type = 'sine';
+  osc1.frequency.setValueAtTime(440, start);
+  osc2.frequency.setValueAtTime(480, start);
+  osc3.frequency.setValueAtTime(1320, start);
+
+  // LFO a 20Hz para dar o efeito vibrante "TRIIIIIM-TRIIIIIM" de telefone antigo
+  const lfo = ctx.createOscillator();
+  const lfoGain = ctx.createGain();
+  lfo.type = 'sine';
+  lfo.frequency.setValueAtTime(20, start);
+  lfoGain.gain.setValueAtTime(volume * 0.45, start);
+
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(volume * 0.55, start);
+  lfo.connect(lfoGain);
+  lfoGain.connect(masterGain.gain);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.001, start);
+  env.gain.linearRampToValueAtTime(1, start + 0.03);
+  env.gain.setValueAtTime(1, Math.max(start + 0.04, end - 0.05));
+  env.gain.linearRampToValueAtTime(0.001, end);
+
+  osc1.connect(masterGain);
+  osc2.connect(masterGain);
+  osc3.connect(masterGain);
+  masterGain.connect(env);
+  env.connect(ctx.destination);
+
+  osc1.start(start);
+  osc2.start(start);
+  osc3.start(start);
+  lfo.start(start);
+
+  osc1.stop(end + 0.02);
+  osc2.stop(end + 0.02);
+  osc3.stop(end + 0.02);
+  lfo.stop(end + 0.02);
+}
+
 /**
- * Anúncio por voz opcional (desligado por padrão para evitar poluição sonora)
+ * Toca 1 ciclo de 3 segundos estilo telefone antigo (1.2s trim + 0.5s pausa + 1.3s trim)
  */
-export function speakAnnouncement(text) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+export function playKitchenRetroRingOnce(volume = 0.45) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  playRetroPhoneBurst(ctx, 0, 1.2, volume);
+  playRetroPhoneBurst(ctx, 1.65, 1.35, volume);
+}
+
+function processKitchenRingQueue() {
+  if (isKitchenRinging || kitchenRingQueueCount <= 0) return;
+  isKitchenRinging = true;
+  kitchenRingQueueCount -= 1;
+
+  playKitchenRetroRingOnce(0.45);
+
+  // 3 segundos tocando + 2 segundos de respiro antes de tocar o próximo pedido da fila
+  kitchenRingTimer = setTimeout(() => {
+    isKitchenRinging = false;
+    processKitchenRingQueue();
+  }, 5000);
+}
+
+export function enqueueKitchenPhoneRing() {
+  // Evita fila infinita se ficarem 30 pedidos acumulados; limita a 8 toques pendentes
+  if (kitchenRingQueueCount < 8) {
+    kitchenRingQueueCount += 1;
+  }
+  processKitchenRingQueue();
+}
+
+export function clearKitchenRingQueue() {
+  kitchenRingQueueCount = 0;
+  if (kitchenRingTimer) {
+    clearTimeout(kitchenRingTimer);
+    kitchenRingTimer = null;
+  }
+  isKitchenRinging = false;
+}
+
+// ============================================================================
+// FILA SEQUENCIAL DE VOZ (WEB SPEECH API — 100% GRATUITA, SEM ATROPELAR!)
+// ============================================================================
+const voiceQueue = [];
+let isSpeakingNow = false;
+let speechWatchdog = null;
+
+function pickBestPortugueseVoice() {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const ptBR = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('pt-br'));
+  if (!ptBR.length) return voices.find((v) => v.lang?.toLowerCase().startsWith('pt')) || null;
+
+  // Prioriza vozes naturais Google / Microsoft Francisca / Maria / Antonio
+  const preferred = ptBR.find((v) =>
+    /google|francisca|maria|antonio|natural|neural/i.test(v.name)
+  );
+  return preferred || ptBR[0];
+}
+
+function processVoiceQueue() {
+  if (isSpeakingNow || voiceQueue.length === 0) return;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    voiceQueue.length = 0;
+    return;
+  }
+
+  isSpeakingNow = true;
+  const text = voiceQueue.shift();
+
+  const finishAndNext = () => {
+    if (speechWatchdog) {
+      clearTimeout(speechWatchdog);
+      speechWatchdog = null;
+    }
+    setTimeout(() => {
+      isSpeakingNow = false;
+      processVoiceQueue();
+    }, 650); // pequena pausa entre um pedido e o próximo
+  };
+
   try {
-    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'pt-BR';
-    utterance.rate = 1.05;
+    utterance.rate = 1.06;
+    utterance.pitch = 1.0;
+    const voice = pickBestPortugueseVoice();
+    if (voice) utterance.voice = voice;
+
+    utterance.onend = finishAndNext;
+    utterance.onerror = finishAndNext;
+
+    // Watchdog de segurança (8s) caso o navegador não dispare onend
+    speechWatchdog = setTimeout(finishAndNext, 8000);
+
     window.speechSynthesis.speak(utterance);
   } catch {
-    // silencioso
+    finishAndNext();
   }
+}
+
+export function enqueueVoiceAnnouncement(text) {
+  if (!text) return;
+  // Evita enfileirar dezenas se estiver mutado/travado
+  if (voiceQueue.length >= 15) {
+    voiceQueue.shift();
+  }
+  voiceQueue.push(String(text));
+  processVoiceQueue();
+}
+
+export function clearVoiceQueue() {
+  voiceQueue.length = 0;
+  if (speechWatchdog) {
+    clearTimeout(speechWatchdog);
+    speechWatchdog = null;
+  }
+  isSpeakingNow = false;
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+// Mantém compatibilidade caso algo ainda chame speakAnnouncement
+export function speakAnnouncement(text) {
+  enqueueVoiceAnnouncement(text);
 }

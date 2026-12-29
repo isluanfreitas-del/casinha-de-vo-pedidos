@@ -36,8 +36,12 @@ import {
   confirmOrderPayment,
   fetchStoreBundle,
   fetchTodayOrders,
+  getCaixaLocalPrefs,
+  getNotifiedOrdersMap,
   getTodayCashSession,
   incrementPrintCount,
+  markOrderNotified,
+  saveCaixaLocalPrefs,
   saveTodayCashSession,
   subscribeRealtime,
   updateOrderPaymentMethod,
@@ -46,21 +50,22 @@ import {
 } from '../lib/store';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
-  buildWhatsAppCustomerChatUrl,
   buildWhatsAppReadyText,
-  buildWhatsAppReadyUrl,
   formatBRL,
   formatCountdownShort,
   formatElapsed,
   formatOrderNumber,
   formatTimeBR,
   getMinutesSince,
+  openWhatsAppDirect,
+  shortCustomerName,
 } from '../lib/format';
 import {
+  clearVoiceQueue,
+  enqueueVoiceAnnouncement,
   playOrderReadySound,
   playPixReportedSound,
   playReminderSound,
-  speakAnnouncement,
   unlockAudio,
 } from '../lib/sound';
 import ThermalTicket from '../components/ThermalTicket';
@@ -127,7 +132,8 @@ export default function CaixaPage() {
   const [activeTab, setActiveTab] = useState('kanban'); // kanban | estoque | fechamento
   const [focusMode, setFocusMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [caixaPrefs, setCaixaPrefs] = useState(() => getCaixaLocalPrefs());
+  const [notifiedMap, setNotifiedMap] = useState(() => getNotifiedOrdersMap());
   const [searchTerm, setSearchTerm] = useState('');
   const [showArchive, setShowArchive] = useState(false);
 
@@ -169,6 +175,7 @@ export default function CaixaPage() {
       setOrders(todayOrders);
 
       // Detecta novos pedidos aguardando conferência de Pix e pedidos marcados PRONTOS pela cozinha
+      // Ordena por número do pedido para que a fila de voz fale estritamente em ordem!
       if (!initialLoadDoneRef.current) {
         for (const o of todayOrders) {
           if (o.status === 'pix_reported') knownPixReportedRef.current.add(o.id);
@@ -176,15 +183,18 @@ export default function CaixaPage() {
         }
         initialLoadDoneRef.current = true;
       } else {
-        for (const o of todayOrders) {
+        const orderedAsc = [...todayOrders].sort((a, b) => a.order_number - b.order_number);
+        const vMode = caixaPrefs.voiceMode || 'off';
+
+        for (const o of orderedAsc) {
           if (o.status === 'pix_reported' && !knownPixReportedRef.current.has(o.id)) {
             knownPixReportedRef.current.add(o.id);
             if (soundEnabled) {
               playPixReportedSound();
             }
-            if (voiceEnabled) {
-              speakAnnouncement(
-                `Atenção. Pedido número ${o.order_number} aguardando conferência do Pix.`
+            if (vMode === 'pix_only' || vMode === 'all') {
+              enqueueVoiceAnnouncement(
+                `Pedido ${o.order_number}, ${shortCustomerName(o.customer_name)}, aguardando conferência do Pix.`
               );
             }
           }
@@ -193,9 +203,9 @@ export default function CaixaPage() {
             if (soundEnabled) {
               playOrderReadySound();
             }
-            if (voiceEnabled) {
-              speakAnnouncement(
-                `Pedido número ${o.order_number} pronto na cozinha para retirada.`
+            if (vMode === 'ready_only' || vMode === 'all') {
+              enqueueVoiceAnnouncement(
+                `Pedido ${o.order_number}, ${shortCustomerName(o.customer_name)}, pronto para retirada.`
               );
             }
           }
@@ -206,7 +216,7 @@ export default function CaixaPage() {
     } finally {
       setLoading(false);
     }
-  }, [soundEnabled, voiceEnabled]);
+  }, [soundEnabled, caixaPrefs.voiceMode]);
 
   useEffect(() => {
     loadAll();
@@ -322,10 +332,43 @@ export default function CaixaPage() {
     [actionBusy, loadAll, soundEnabled]
   );
 
+  function handleUpdateCaixaPrefs(patch) {
+    const next = saveCaixaLocalPrefs(patch);
+    setCaixaPrefs(next);
+    if (patch.voiceMode === 'off') {
+      clearVoiceQueue();
+    }
+  }
+
+  function handleCycleVoiceMode() {
+    const order = ['off', 'ready_only', 'all', 'pix_only'];
+    const curIdx = order.indexOf(caixaPrefs.voiceMode || 'off');
+    const nextMode = order[(curIdx + 1) % order.length];
+    handleUpdateCaixaPrefs({ voiceMode: nextMode });
+    if (nextMode !== 'off') {
+      const labels = {
+        ready_only: 'Voz ativada para pedidos prontos.',
+        all: 'Voz ativada para todos os pedidos.',
+        pix_only: 'Voz ativada para conferência de Pix.',
+      };
+      enqueueVoiceAnnouncement(labels[nextMode]);
+    }
+  }
+
+  function handleOpenWhatsApp(order, isReadyNotice = false) {
+    if (!order?.customer_whatsapp) return;
+    const msg = isReadyNotice ? buildWhatsAppReadyText(order) : '';
+    openWhatsAppDirect(order.customer_whatsapp, msg, caixaPrefs.whatsappMode || 'app');
+    if (isReadyNotice) {
+      setNotifiedMap(markOrderNotified(order.id));
+    }
+  }
+
   function handleCopyReadyMessage(order) {
     const text = buildWhatsAppReadyText(order);
     navigator.clipboard?.writeText(text);
     setCopiedReadyId(order.id);
+    setNotifiedMap(markOrderNotified(order.id));
     setTimeout(() => setCopiedReadyId((cur) => (cur === order.id ? null : cur)), 2500);
   }
 
@@ -402,8 +445,7 @@ export default function CaixaPage() {
         setActiveTab('estoque');
       } else if (e.key === 'F4' && selectedOrder) {
         e.preventDefault();
-        const url = buildWhatsAppCustomerChatUrl(selectedOrder);
-        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        handleOpenWhatsApp(selectedOrder, selectedOrder.status === 'ready');
       } else if (e.key === 'F6' && selectedOrder) {
         e.preventDefault();
         if (['awaiting_pix', 'pix_reported'].includes(selectedOrder.status)) {
@@ -795,13 +837,28 @@ export default function CaixaPage() {
 
               <button
                 type="button"
-                onClick={() => setVoiceEnabled((v) => !v)}
-                className={`p-2 rounded-xl cursor-pointer ${
-                  voiceEnabled ? 'bg-sky-600 text-white' : 'bg-white/10 text-stone-400'
+                onClick={handleCycleVoiceMode}
+                className={`px-2.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
+                  caixaPrefs.voiceMode && caixaPrefs.voiceMode !== 'off'
+                    ? 'bg-sky-600 hover:bg-sky-700 text-white'
+                    : 'bg-white/10 hover:bg-white/20 text-stone-300'
                 }`}
-                title={voiceEnabled ? 'Anúncio por voz ativado' : 'Ativar anúncio por voz (opcional)'}
+                title="Alternar anúncio por voz em fila (também configurável em F2)"
               >
-                {voiceEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                {caixaPrefs.voiceMode && caixaPrefs.voiceMode !== 'off' ? (
+                  <Mic className="w-4 h-4" />
+                ) : (
+                  <MicOff className="w-4 h-4" />
+                )}
+                <span className="hidden lg:inline">
+                  {caixaPrefs.voiceMode === 'ready_only'
+                    ? 'Voz: Prontos'
+                    : caixaPrefs.voiceMode === 'pix_only'
+                    ? 'Voz: Pix'
+                    : caixaPrefs.voiceMode === 'all'
+                    ? 'Voz: Todos'
+                    : 'Voz OFF'}
+                </span>
               </button>
 
               {!focusMode && (
@@ -1089,16 +1146,17 @@ export default function CaixaPage() {
                         quickActions={
                           <div className="grid grid-cols-2 gap-1.5 pt-2">
                             {order.customer_whatsapp && (
-                              <a
-                                href={buildWhatsAppCustomerChatUrl(order)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="py-2 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold flex items-center justify-center gap-1"
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenWhatsApp(order, false);
+                                }}
+                                className="py-2 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
                                 <span>WhatsApp</span>
-                              </a>
+                              </button>
                             )}
                             <button
                               type="button"
@@ -1174,14 +1232,32 @@ export default function CaixaPage() {
                   headerBg="bg-emerald-200 text-emerald-950 border-emerald-400"
                   emptyText="Nenhum pedido aguardando retirada"
                 >
-                  {colReady.map((order) => (
+                  {colReady.map((order) => {
+                    const notifiedAt = notifiedMap[order.id];
+                    return (
                     <OrderCard
                       key={order.id}
                       order={order}
                       nowMs={nowMs}
                       focusMode={focusMode}
-                      accentClass="border-l-4 border-l-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-300"
+                      accentClass={
+                        notifiedAt
+                          ? 'border-l-4 border-l-emerald-600 bg-white ring-1 ring-emerald-200'
+                          : 'border-l-4 border-l-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-400'
+                      }
                       onSelect={() => setSelectedOrderId(order.id)}
+                      extraBadge={
+                        notifiedAt ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full">
+                            <Check className="w-3 h-3" />
+                            Avisado no WhatsApp às {formatTimeBR(notifiedAt)}
+                          </span>
+                        ) : order.customer_whatsapp ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                            💬 Falta avisar o cliente
+                          </span>
+                        ) : null
+                      }
                       quickActions={
                         <div className="space-y-1.5 pt-2">
                           <div className="grid grid-cols-2 gap-1.5">
@@ -1207,16 +1283,21 @@ export default function CaixaPage() {
                               )}
                             </button>
                             {order.customer_whatsapp ? (
-                              <a
-                                href={buildWhatsAppReadyUrl(order)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="py-2 px-2 rounded-xl bg-[#1F9D55] hover:bg-[#178245] text-white text-xs font-extrabold flex items-center justify-center gap-1"
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenWhatsApp(order, true);
+                                }}
+                                className={`py-2 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer transition ${
+                                  notifiedAt
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                    : 'bg-[#1F9D55] hover:bg-[#178245] text-white shadow-xs'
+                                }`}
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
-                                <span>WhatsApp</span>
-                              </a>
+                                <span>{notifiedAt ? 'Avisar de novo' : 'WhatsApp'}</span>
+                              </button>
                             ) : (
                               <button
                                 type="button"
@@ -1247,7 +1328,8 @@ export default function CaixaPage() {
                         </div>
                       }
                     />
-                  ))}
+                    );
+                  })}
                 </KanbanColumn>
               </div>
 
@@ -1310,6 +1392,8 @@ export default function CaixaPage() {
               settings={settings}
               cashSession={cashSession}
               onCashSessionChange={setCashSession}
+              caixaPrefs={caixaPrefs}
+              onCaixaPrefsChange={handleUpdateCaixaPrefs}
               onRefresh={loadAll}
               onPrintClosing={(report) => setPrintJob({ closingReport: report })}
               onTestPrint={() =>
@@ -1547,23 +1631,22 @@ export default function CaixaPage() {
                 )}
 
                 {selectedOrder.customer_whatsapp && (
-                  <a
-                    href={
-                      selectedOrder.status === 'ready'
-                        ? buildWhatsAppReadyUrl(selectedOrder)
-                        : buildWhatsAppCustomerChatUrl(selectedOrder)
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleOpenWhatsApp(selectedOrder, selectedOrder.status === 'ready')
                     }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-3 rounded-xl bg-[#1F9D55] hover:bg-[#178245] text-white font-extrabold text-xs flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl bg-[#1F9D55] hover:bg-[#178245] text-white font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>
                       {selectedOrder.status === 'ready'
-                        ? 'Avisar no WhatsApp que está PRONTO (F4)'
+                        ? notifiedMap[selectedOrder.id]
+                          ? `Avisado às ${formatTimeBR(notifiedMap[selectedOrder.id])} — Enviar novamente (F4)`
+                          : 'Avisar no WhatsApp que está PRONTO (F4)'
                         : `Abrir conversa WhatsApp — ${selectedOrder.customer_whatsapp} (F4)`}
                     </span>
-                  </a>
+                  </button>
                 )}
 
                 {['awaiting_pix', 'pix_reported'].includes(selectedOrder.status) && (

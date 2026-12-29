@@ -807,6 +807,64 @@ export function getProductCode(product, customMap = null) {
   return found ? found.code : '';
 }
 
+// ============================================================================
+// PREFERÊNCIAS LOCAIS DO CAIXA (VOZ EM FILA, WHATSAPP APP/WEB, AVISOS ENVIADOS)
+// ============================================================================
+const CAIXA_PREFS_KEY = 'casinha_de_vo_caixa_prefs_v1';
+const NOTIFIED_PREFIX = 'casinha_de_vo_notified_';
+
+export function getCaixaLocalPrefs() {
+  try {
+    const raw = localStorage.getItem(CAIXA_PREFS_KEY);
+    if (raw) {
+      return {
+        voiceMode: 'ready_only', // off | ready_only | pix_only | all
+        whatsappMode: 'app', // app (WhatsApp Desktop Windows sem abrir abas) | web (aba única)
+        ...JSON.parse(raw),
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    voiceMode: 'off',
+    whatsappMode: 'app',
+  };
+}
+
+export function saveCaixaLocalPrefs(patch) {
+  const next = { ...getCaixaLocalPrefs(), ...patch };
+  try {
+    localStorage.setItem(CAIXA_PREFS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function getNotifiedOrdersMap() {
+  const key = `${NOTIFIED_PREFIX}${getBahiaParts().dateStr}`;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function markOrderNotified(orderId) {
+  if (!orderId) return getNotifiedOrdersMap();
+  const key = `${NOTIFIED_PREFIX}${getBahiaParts().dateStr}`;
+  const map = getNotifiedOrdersMap();
+  map[orderId] = new Date().toISOString();
+  try {
+    localStorage.setItem(key, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+  return { ...map };
+}
+
 export async function incrementPrintCount(orderId) {
   const nowIso = new Date().toISOString();
   if (!isSupabaseConfigured) {
