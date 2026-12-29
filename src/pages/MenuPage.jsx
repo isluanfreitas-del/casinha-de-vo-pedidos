@@ -391,7 +391,9 @@ export default function MenuPage() {
               </h1>
               <p className="text-xs sm:text-sm text-[#FCE4C4]/90 mt-0.5 flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Retirada no balcão • Em frente ao QUAD</span>
+                <span className="truncate">
+                  {settings?.subtitle || 'Restaurante e Cafeteria'} • Retirada no balcão
+                </span>
               </p>
             </div>
           </div>

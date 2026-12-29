@@ -353,9 +353,9 @@ export default function CaixaPage() {
     [actionBusy, loadAll]
   );
 
-  // Atalhos de teclado (F2, F4, F8, F9, Esc)
+  // Atalhos de teclado estilo Consumer (F2, F3, F4, F5, F6, F7, F8, F9, Esc)
   useEffect(() => {
-    if (!unlocked) return;
+    if (!unlocked || posOpen) return;
     function onKeyDown(e) {
       const tag = e.target?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -370,10 +370,26 @@ export default function CaixaPage() {
       if (e.key === 'F2') {
         e.preventDefault();
         setPosOpen(true);
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        setFocusMode(false);
+        setActiveTab('estoque');
       } else if (e.key === 'F4' && selectedOrder) {
         e.preventDefault();
         const url = buildWhatsAppCustomerChatUrl(selectedOrder);
         if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        setActiveTab('kanban');
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        setFocusMode(false);
+        setActiveTab('fechamento');
+      } else if (e.key === 'F7' && selectedOrder) {
+        e.preventDefault();
+        if (['awaiting_pix', 'pix_reported'].includes(selectedOrder.status)) {
+          handleConfirmAndPrint(selectedOrder, false);
+        }
       } else if (e.key === 'F8' && selectedOrder) {
         e.preventDefault();
         if (['awaiting_pix', 'pix_reported'].includes(selectedOrder.status)) {
@@ -386,7 +402,7 @@ export default function CaixaPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [unlocked, selectedOrder, handleConfirmAndPrint, triggerPrint]);
+  }, [unlocked, posOpen, selectedOrder, handleConfirmAndPrint, triggerPrint]);
 
   // Filtro de busca e agrupamento Kanban
   const filteredOrders = useMemo(() => {
@@ -558,9 +574,10 @@ export default function CaixaPage() {
 
   return (
     <>
-      {/* Comanda Térmica invisível na tela — aparece somente no @media print */}
+      {/* Comanda Térmica / Fechamento invisível na tela — aparece somente no @media print */}
       <ThermalTicket
         order={printJob?.order}
+        closingReport={printJob?.closingReport}
         settings={settings}
         isReprint={Boolean(printJob?.isReprint)}
       />
@@ -723,7 +740,7 @@ export default function CaixaPage() {
                     type="button"
                     onClick={handleCopyInvite}
                     className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    title="Copiar mensagem pronta com o link para o grupo do QUAD"
+                    title="Copiar mensagem pronta com o link para o grupo do WhatsApp"
                   >
                     {copiedInvite ? (
                       <Check className="w-4 h-4 text-[#F4B942]" />
@@ -1186,6 +1203,7 @@ export default function CaixaPage() {
               orders={orders}
               settings={settings}
               onRefresh={loadAll}
+              onPrintClosing={(report) => setPrintJob({ closingReport: report })}
               onTestPrint={() =>
                 triggerPrint(
                   {
@@ -1209,6 +1227,18 @@ export default function CaixaPage() {
             />
           )}
         </main>
+
+        {/* Barra discreta de atalhos estilo Consumer */}
+        <footer className="hidden md:flex items-center justify-center flex-wrap gap-x-4 gap-y-1 px-4 py-2 bg-[#EFE6DA] border-t border-[#E5D5C3] text-[11px] font-semibold text-[#5C3D2E]">
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F2</kbd> Venda Balcão</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F3</kbd> Estoque</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F5</kbd> Pedidos</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F6</kbd> Fechamento</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F4</kbd> WhatsApp</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F7</kbd> Confirmar</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F8/F9</kbd> Imprimir</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">Esc</kbd> Voltar</span>
+        </footer>
       </div>
 
       {/* Modal de Venda Presencial (F2) */}

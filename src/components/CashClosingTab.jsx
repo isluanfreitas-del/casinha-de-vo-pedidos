@@ -8,15 +8,39 @@ import {
   Save,
   Settings,
   TrendingUp,
+  Wallet,
 } from 'lucide-react';
 import { resetDailyCounter, updateStoreSettings } from '../lib/store';
 import { formatBRL, getBahiaParts } from '../lib/format';
 
-export default function CashClosingTab({ orders, settings, onRefresh, onTestPrint }) {
+const DRAWER_KEY_PREFIX = 'casinha_de_vo_drawer_';
+
+export default function CashClosingTab({
+  orders,
+  settings,
+  onRefresh,
+  onTestPrint,
+  onPrintClosing,
+}) {
+  const todayKey = `${DRAWER_KEY_PREFIX}${getBahiaParts().dateStr}`;
   const [form, setForm] = useState(() => ({ ...settings }));
+  const [openingCashInput, setOpeningCashInput] = useState(() => {
+    try {
+      return localStorage.getItem(`${todayKey}_open`) || '0';
+    } catch {
+      return '0';
+    }
+  });
+  const [countedCashInput, setCountedCashInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
+
+  const openingCash = Math.max(0, Number(String(openingCashInput).replace(',', '.')) || 0);
+  const countedCash =
+    String(countedCashInput).trim() === ''
+      ? null
+      : Number(String(countedCashInput).replace(',', '.'));
 
   const stats = useMemo(() => {
     const confirmed = orders.filter((o) =>
@@ -28,6 +52,9 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
     const expired = orders.filter((o) => o.status === 'expired');
 
     const byPayment = { pix: 0, debito: 0, credito: 0, dinheiro: 0 };
+    const countsByPayment = { pix: 0, debito: 0, credito: 0, dinheiro: 0 };
+    let pixOnline = 0;
+    let pixBalcao = 0;
     const productCounts = {};
 
     let totalRevenue = 0;
@@ -35,6 +62,11 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
       const val = Number(o.total) || 0;
       totalRevenue += val;
       byPayment[o.payment_method] = (byPayment[o.payment_method] || 0) + val;
+      countsByPayment[o.payment_method] = (countsByPayment[o.payment_method] || 0) + 1;
+      if (o.payment_method === 'pix') {
+        if (o.origin === 'online') pixOnline += val;
+        else pixBalcao += val;
+      }
       for (const it of o.items || []) {
         const label = it.flavor ? `${it.name} (${it.flavor})` : it.name;
         if (!productCounts[label]) productCounts[label] = { name: label, qty: 0, revenue: 0 };
@@ -44,6 +76,10 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
     }
 
     const topProducts = Object.values(productCounts).sort((a, b) => b.qty - a.qty);
+    const expectedDrawer = openingCash + byPayment.dinheiro;
+    const drawerDiff = countedCash !== null && Number.isFinite(countedCash)
+      ? countedCash - expectedDrawer
+      : null;
 
     return {
       confirmedCount: confirmed.length,
@@ -52,33 +88,57 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
       cancelledCount: cancelled.length,
       expiredCount: expired.length,
       byPayment,
+      countsByPayment,
+      pixOnline,
+      pixBalcao,
       totalRevenue,
       avgTicket: confirmed.length > 0 ? totalRevenue / confirmed.length : 0,
       topProducts,
+      openingCash,
+      expectedDrawer,
+      countedCash: countedCash !== null && Number.isFinite(countedCash) ? countedCash : null,
+      drawerDiff,
     };
-  }, [orders]);
+  }, [orders, openingCash, countedCash]);
+
+  function handleOpeningCashChange(val) {
+    setOpeningCashInput(val);
+    try {
+      localStorage.setItem(`${todayKey}_open`, val);
+    } catch {
+      // ignore
+    }
+  }
 
   function copyWhatsAppReport() {
     const { dateStr } = getBahiaParts();
     const lines = [
-      `🏡 *FECHAMENTO — ${settings?.store_name || 'CASINHA DE VÓ'}*`,
+      `🏡 *FECHAMENTO DE CAIXA — ${settings?.store_name || 'CASINHA DE VÓ'}*`,
       `📅 Data: ${dateStr.split('-').reverse().join('/')}`,
       `━━━━━━━━━━━━━━━`,
-      `✅ Pedidos confirmados: *${stats.confirmedCount}*`,
-      `📱 Online: ${stats.onlineCount} | 🏪 Balcão: ${stats.balcaoCount}`,
+      `✅ Pedidos confirmados: *${stats.confirmedCount}* (📱 ${stats.onlineCount} online | 🏪 ${stats.balcaoCount} balcão)`,
       `❌ Cancelados: ${stats.cancelledCount} | ⏳ Expirados: ${stats.expiredCount}`,
       `━━━━━━━━━━━━━━━`,
-      `💳 Pix: ${formatBRL(stats.byPayment.pix)}`,
-      `💳 Débito: ${formatBRL(stats.byPayment.debito)}`,
-      `💳 Crédito: ${formatBRL(stats.byPayment.credito)}`,
-      `💵 Dinheiro: ${formatBRL(stats.byPayment.dinheiro)}`,
+      `*RESUMO POR PAGAMENTO*`,
+      `💵 Dinheiro (${stats.countsByPayment.dinheiro}x): *${formatBRL(stats.byPayment.dinheiro)}*`,
+      `💠 Pix (${stats.countsByPayment.pix}x): *${formatBRL(stats.byPayment.pix)}* (Online: ${formatBRL(stats.pixOnline)} | Balcão: ${formatBRL(stats.pixBalcao)})`,
+      `💳 Débito (${stats.countsByPayment.debito}x): *${formatBRL(stats.byPayment.debito)}*`,
+      `💳 Crédito (${stats.countsByPayment.credito}x): *${formatBRL(stats.byPayment.credito)}*`,
       `━━━━━━━━━━━━━━━`,
-      `💰 *FATURAMENTO TOTAL: ${formatBRL(stats.totalRevenue)}*`,
+      `💰 *TOTAL VENDIDO: ${formatBRL(stats.totalRevenue)}*`,
       `🧾 Ticket médio: ${formatBRL(stats.avgTicket)}`,
+      `━━━━━━━━━━━━━━━`,
+      `🗄️ *GAVETA (DINHEIRO)*`,
+      `Fundo inicial: ${formatBRL(stats.openingCash)}`,
+      `Esperado na gaveta: *${formatBRL(stats.expectedDrawer)}*`,
+      stats.countedCash !== null
+        ? `Contado na gaveta: ${formatBRL(stats.countedCash)} (Diferença: ${stats.drawerDiff > 0 ? '+' : ''}${formatBRL(stats.drawerDiff)})`
+        : null,
       ``,
       `*ITENS VENDIDOS:*`,
       ...stats.topProducts.map((p) => `• ${p.qty}x ${p.name} (${formatBRL(p.revenue)})`),
-    ];
+    ].filter((l) => l !== null);
+
     navigator.clipboard?.writeText(lines.join('\n'));
     setCopiedReport(true);
     setTimeout(() => setCopiedReport(false), 2500);
@@ -143,21 +203,29 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
 
   return (
     <div className="space-y-6">
-      {/* Resumo Financeiro da Noite */}
+      {/* FECHAMENTO DE CAIXA ESTILO CONSUMER */}
       <section className="bg-white rounded-2xl border border-[#EBDCCB] p-5 shadow-xs space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-emerald-700" />
             <div>
               <h3 className="font-display text-lg font-bold text-[#3A2218]">
-                Fechamento Financeiro de Hoje
+                Fechamento de Caixa (Estilo Consumer)
               </h3>
               <p className="text-xs text-[#7A5948]">
-                Considera apenas pedidos confirmados (Em preparo, Prontos e Entregues)
+                Totais confirmados em Dinheiro, Pix, Débito e Crédito + conferência de gaveta
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onPrintClosing?.(stats)}
+              className="px-3.5 py-2 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Imprimir Fechamento (80mm)</span>
+            </button>
             <button
               type="button"
               onClick={copyWhatsAppReport}
@@ -172,47 +240,129 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
               className="px-3.5 py-2 rounded-xl bg-[#3A2218] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              <span>Exportar Excel (CSV)</span>
+              <span>Excel (CSV)</span>
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="rounded-xl bg-[#FFF8EF] border border-[#F0DCC3] p-3.5">
-            <p className="text-[11px] font-bold text-[#7A5948]">Faturamento Total</p>
-            <p className="font-display text-2xl font-extrabold text-[#9B2B1B] mt-0.5">
-              {formatBRL(stats.totalRevenue)}
+        {/* 4 Formas de Pagamento separadas + Total */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5">
+            <p className="text-[11px] font-bold text-amber-900">💵 Dinheiro</p>
+            <p className="font-display text-2xl font-extrabold text-amber-950 mt-0.5">
+              {formatBRL(stats.byPayment.dinheiro)}
             </p>
-            <p className="text-[11px] text-[#7A5948] mt-0.5">
-              Ticket médio: {formatBRL(stats.avgTicket)}
+            <p className="text-[11px] text-amber-800 mt-0.5">
+              {stats.countsByPayment.dinheiro} venda(s)
             </p>
           </div>
+
           <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-            <p className="text-[11px] font-bold text-emerald-800">Vendas Pix</p>
+            <p className="text-[11px] font-bold text-emerald-900">💠 Pix</p>
             <p className="font-display text-2xl font-extrabold text-emerald-700 mt-0.5">
               {formatBRL(stats.byPayment.pix)}
             </p>
-            <p className="text-[11px] text-emerald-800/80 mt-0.5">
-              Online: {stats.onlineCount} • Balcão: {stats.balcaoCount}
+            <p className="text-[11px] text-emerald-800 mt-0.5">
+              Online: {formatBRL(stats.pixOnline)} • Balcão: {formatBRL(stats.pixBalcao)}
             </p>
           </div>
+
           <div className="rounded-xl bg-sky-50 border border-sky-200 p-3.5">
-            <p className="text-[11px] font-bold text-sky-900">Débito / Crédito</p>
-            <p className="font-display text-lg font-extrabold text-sky-900 mt-0.5">
-              {formatBRL(stats.byPayment.debito + stats.byPayment.credito)}
+            <p className="text-[11px] font-bold text-sky-900">💳 Débito</p>
+            <p className="font-display text-2xl font-extrabold text-sky-900 mt-0.5">
+              {formatBRL(stats.byPayment.debito)}
             </p>
-            <p className="text-[11px] text-sky-800/80 mt-0.5">
-              Déb: {formatBRL(stats.byPayment.debito)} • Créd: {formatBRL(stats.byPayment.credito)}
+            <p className="text-[11px] text-sky-800 mt-0.5">
+              {stats.countsByPayment.debito} venda(s)
             </p>
           </div>
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5">
-            <p className="text-[11px] font-bold text-amber-900">Dinheiro / Outros</p>
-            <p className="font-display text-lg font-extrabold text-amber-900 mt-0.5">
-              {formatBRL(stats.byPayment.dinheiro)}
+
+          <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3.5">
+            <p className="text-[11px] font-bold text-indigo-900">💳 Crédito</p>
+            <p className="font-display text-2xl font-extrabold text-indigo-900 mt-0.5">
+              {formatBRL(stats.byPayment.credito)}
             </p>
-            <p className="text-[11px] text-amber-800/80 mt-0.5">
-              Cancelados: {stats.cancelledCount} • Expirados: {stats.expiredCount}
+            <p className="text-[11px] text-indigo-800 mt-0.5">
+              {stats.countsByPayment.credito} venda(s)
             </p>
+          </div>
+
+          <div className="col-span-2 lg:col-span-1 rounded-xl bg-[#3A2218] text-[#FFF8EF] p-3.5">
+            <p className="text-[11px] font-bold text-[#F4B942]">💰 Total Geral</p>
+            <p className="font-display text-2xl font-extrabold mt-0.5">
+              {formatBRL(stats.totalRevenue)}
+            </p>
+            <p className="text-[11px] text-[#FCE4C4]/80 mt-0.5">
+              {stats.confirmedCount} pedidos • Médio {formatBRL(stats.avgTicket)}
+            </p>
+          </div>
+        </div>
+
+        {/* Conferência da Gaveta em Dinheiro */}
+        <div className="rounded-2xl bg-[#FFFBF5] border border-[#EBDCCB] p-4 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#3A2218]">
+            <Wallet className="w-4 h-4 text-[#9B2B1B]" />
+            <span>Conferência de Gaveta (Dinheiro)</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">
+                Fundo de caixa / Troco inicial (R$)
+              </label>
+              <input
+                type="number"
+                step="0.50"
+                min="0"
+                value={openingCashInput}
+                onChange={(e) => handleOpeningCashChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-mono font-bold"
+              />
+            </div>
+
+            <div className="rounded-xl bg-white border border-[#EBDCCB] px-3 py-2">
+              <p className="text-[11px] font-bold text-[#7A5948]">Esperado na gaveta</p>
+              <p className="text-base font-extrabold text-[#3A2218] font-mono">
+                {formatBRL(stats.expectedDrawer)}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">
+                Valor contado na gaveta (R$)
+              </label>
+              <input
+                type="number"
+                step="0.50"
+                min="0"
+                value={countedCashInput}
+                onChange={(e) => setCountedCashInput(e.target.value)}
+                placeholder="Opcional p/ conferir"
+                className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-mono font-bold"
+              />
+            </div>
+
+            <div
+              className={`rounded-xl px-3 py-2 border font-extrabold text-sm ${
+                stats.drawerDiff === null
+                  ? 'bg-stone-50 border-stone-200 text-stone-500'
+                  : Math.abs(stats.drawerDiff) < 0.01
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                  : stats.drawerDiff > 0
+                  ? 'bg-sky-50 border-sky-300 text-sky-900'
+                  : 'bg-red-50 border-red-300 text-red-700'
+              }`}
+            >
+              <p className="text-[10px] uppercase tracking-wide opacity-80">Status da Gaveta</p>
+              <p className="font-mono">
+                {stats.drawerDiff === null
+                  ? 'Informe a contagem'
+                  : Math.abs(stats.drawerDiff) < 0.01
+                  ? '✅ Bateu certinho!'
+                  : stats.drawerDiff > 0
+                  ? `Sobra: +${formatBRL(stats.drawerDiff)}`
+                  : `Falta: ${formatBRL(stats.drawerDiff)}`}
+              </p>
+            </div>
           </div>
         </div>
 
@@ -220,7 +370,7 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
         {stats.topProducts.length > 0 && (
           <div>
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#7A5948] mb-2">
-              Itens vendidos hoje
+              Itens vendidos hoje ({stats.onlineCount} online • {stats.balcaoCount} balcão • {stats.cancelledCount} cancelados)
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {stats.topProducts.map((p) => (
@@ -411,7 +561,7 @@ export default function CashClosingTab({ orders, settings, onRefresh, onTestPrin
 
         <div className="flex items-center justify-between pt-2">
           <p className="text-xs text-[#7A5948]">
-            💡 Dica para impressão silenciosa (sem janela do Windows): abra o Chrome com o parâmetro{' '}
+            💡 Impressão direta sem janela do Windows: abra o Chrome com{' '}
             <code className="bg-[#FBF3E7] px-1.5 py-0.5 rounded font-mono text-[#9B2B1B]">
               --kiosk-printing
             </code>

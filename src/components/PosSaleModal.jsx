@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { X, Plus, Minus, Printer, Store, AlertCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { X, Plus, Minus, Printer, Store, AlertCircle, Search, Banknote } from 'lucide-react';
 import { createOrderAtomic } from '../lib/store';
 import { formatBRL, getPromoStatus } from '../lib/format';
 
@@ -19,13 +19,18 @@ export default function PosSaleModal({
   onCreatedAndPrint,
 }) {
   const [selectedCat, setSelectedCat] = useState('Todos');
+  const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState({});
   const [customerName, setCustomerName] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('pix');
+  const [paymentMethod, setPaymentMethod] = useState('dinheiro');
+  const [cashReceived, setCashReceived] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [flavorPickProd, setFlavorPickProd] = useState(null);
+
+  const searchInputRef = useRef(null);
+  const cashInputRef = useRef(null);
 
   const promo = useMemo(() => getPromoStatus(settings), [settings, open]);
   const activeProducts = useMemo(() => products.filter((p) => p.is_active), [products]);
@@ -68,6 +73,116 @@ export default function PosSaleModal({
     return m;
   }, [cart]);
 
+  const cartItems = useMemo(
+    () =>
+      Object.entries(cart)
+        .map(([key, entry]) => {
+          const p = prodMap[entry.productId];
+          if (!p) return null;
+          const unitPrice = promo.active ? Number(p.promo_price) : Number(p.normal_price);
+          return { key, ...entry, product: p, unitPrice, lineTotal: unitPrice * entry.qty };
+        })
+        .filter(Boolean),
+    [cart, prodMap, promo.active]
+  );
+
+  const total = useMemo(
+    () => cartItems.reduce((s, i) => s + i.lineTotal, 0),
+    [cartItems]
+  );
+
+  const numericCashReceived = useMemo(() => {
+    const normalized = String(cashReceived || '').replace(',', '.').trim();
+    if (!normalized) return null;
+    const val = Number(normalized);
+    return Number.isFinite(val) ? val : null;
+  }, [cashReceived]);
+
+  const changeDue = useMemo(() => {
+    if (paymentMethod !== 'dinheiro' || numericCashReceived === null) return null;
+    return numericCashReceived - total;
+  }, [paymentMethod, numericCashReceived, total]);
+
+  const handleFinishRef = useRef(null);
+
+  async function handleFinish(shouldPrint) {
+    if (submitting || cartItems.length === 0) return;
+    if (paymentMethod === 'dinheiro' && numericCashReceived !== null && numericCashReceived < total) {
+      setError(`Valor recebido (${formatBRL(numericCashReceived)}) é menor que o total (${formatBRL(total)}).`);
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      let finalNotes = notes.trim();
+      if (paymentMethod === 'dinheiro' && numericCashReceived !== null && numericCashReceived > 0) {
+        const cashTag = `Dinheiro recebido: ${formatBRL(numericCashReceived)} | Troco: ${formatBRL(Math.max(0, numericCashReceived - total))}`;
+        finalNotes = finalNotes ? `${finalNotes} — ${cashTag}` : cashTag;
+      }
+
+      const order = await createOrderAtomic({
+        idempotencyKey: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        customerName: customerName.trim() || 'Cliente Balcão',
+        customerWhatsapp: '',
+        notes: finalNotes,
+        origin: 'balcao',
+        paymentMethod,
+        items: cartItems.map((i) => ({
+          product_id: i.productId,
+          flavor: i.flavor,
+          qty: i.qty,
+        })),
+      });
+      setCart({});
+      setCustomerName('');
+      setCashReceived('');
+      setNotes('');
+      setSearchQuery('');
+      onClose();
+      onCreatedAndPrint?.(order, shouldPrint);
+    } catch (err) {
+      setError(err.message || 'Erro ao registrar venda no balcão.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  handleFinishRef.current = handleFinish;
+
+  // Atalhos estilo Consumer dentro do PDV (F3 busca, F5 dinheiro/troco, F6 alterna pagamento, F7 finalizar, F9 finalizar e imprimir)
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e) {
+      if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPaymentMethod('dinheiro');
+        setTimeout(() => cashInputRef.current?.focus(), 40);
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPaymentMethod((cur) => {
+          const idx = PAYMENT_OPTIONS.findIndex((o) => o.id === cur);
+          return PAYMENT_OPTIONS[(idx + 1) % PAYMENT_OPTIONS.length].id;
+        });
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleFinishRef.current?.(false);
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleFinishRef.current?.(true);
+      }
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
+
   if (!open) return null;
 
   function getStock(p) {
@@ -102,66 +217,28 @@ export default function PosSaleModal({
     });
   }
 
-  const cartItems = Object.entries(cart)
-    .map(([key, entry]) => {
-      const p = prodMap[entry.productId];
-      if (!p) return null;
-      const unitPrice = promo.active ? Number(p.promo_price) : Number(p.normal_price);
-      return { key, ...entry, product: p, unitPrice, lineTotal: unitPrice * entry.qty };
-    })
-    .filter(Boolean);
-
-  const total = cartItems.reduce((s, i) => s + i.lineTotal, 0);
-
-  const filtered =
-    selectedCat === 'Todos'
-      ? activeProducts
-      : activeProducts.filter((p) => p.category === selectedCat);
-
-  async function handleFinish(shouldPrint) {
-    if (submitting || cartItems.length === 0) return;
-    setError('');
-    setSubmitting(true);
-    try {
-      const order = await createOrderAtomic({
-        idempotencyKey: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        customerName: customerName.trim() || 'Cliente Balcão',
-        customerWhatsapp: '',
-        notes: notes.trim(),
-        origin: 'balcao',
-        paymentMethod,
-        items: cartItems.map((i) => ({
-          product_id: i.productId,
-          flavor: i.flavor,
-          qty: i.qty,
-        })),
-      });
-      setCart({});
-      setCustomerName('');
-      setNotes('');
-      onClose();
-      onCreatedAndPrint?.(order, shouldPrint);
-    } catch (err) {
-      setError(err.message || 'Erro ao registrar venda no balcão.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
+  const filtered = activeProducts.filter((p) => {
+    const matchCat = selectedCat === 'Todos' || p.category === selectedCat;
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+    return matchCat && matchSearch;
+  });
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-[#FFFDF9] w-full max-w-5xl max-h-[92vh] rounded-3xl shadow-2xl border border-[#E5D3BE] flex flex-col overflow-hidden">
+      <div className="bg-[#FFFDF9] w-full max-w-5xl max-h-[94vh] rounded-3xl shadow-2xl border border-[#E5D3BE] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-3.5 bg-[#3A2218] text-[#FFF8EF] flex items-center justify-between">
+        <div className="px-5 py-3 bg-[#3A2218] text-[#FFF8EF] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Store className="w-5 h-5 text-[#F4B942]" />
             <div>
               <h2 className="font-display text-lg font-bold leading-tight">
-                Nova Venda Presencial (Balcão)
+                PDV — Venda Presencial (Balcão)
               </h2>
               <p className="text-[11px] text-[#FCE4C4]/80">
-                Usa o mesmo estoque e sequência numérica dos pedidos online •{' '}
-                {promo.active ? 'Preço promocional ativo' : 'Preço normal'}
+                Atalhos: <strong>F3</strong> Buscar • <strong>F5</strong> Dinheiro/Troco •{' '}
+                <strong>F6</strong> Trocar Pagamento • <strong>F7</strong> Salvar •{' '}
+                <strong>F9</strong> Imprimir
               </p>
             </div>
           </div>
@@ -176,23 +253,36 @@ export default function PosSaleModal({
 
         {/* Corpo em 2 colunas */}
         <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-          {/* Esquerda: Produtos */}
+          {/* Esquerda: Busca + Categorias + Produtos */}
           <div className="lg:col-span-7 flex flex-col border-b lg:border-b-0 lg:border-r border-[#EBDCCB] overflow-hidden">
-            <div className="p-3 border-b border-[#F1E4D5] flex gap-1.5 overflow-x-auto no-scrollbar bg-[#FBF3E7]">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCat(cat)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer ${
-                    selectedCat === cat
-                      ? 'bg-[#9B2B1B] text-white'
-                      : 'bg-white text-[#5C3D2E] border border-[#E5D3BE]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            <div className="p-3 border-b border-[#F1E4D5] space-y-2 bg-[#FBF3E7]">
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#9C8272] absolute left-3 top-2.5" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar produto rápido (F3)..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-[#DFCBB4] bg-white text-xs font-semibold focus:outline-none focus:border-[#9B2B1B]"
+                />
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCat(cat)}
+                    className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer ${
+                      selectedCat === cat
+                        ? 'bg-[#9B2B1B] text-white'
+                        : 'bg-white text-[#5C3D2E] border border-[#E5D3BE]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="p-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -239,8 +329,8 @@ export default function PosSaleModal({
             </div>
           </div>
 
-          {/* Direita: Resumo + Pagamento */}
-          <div className="lg:col-span-5 flex flex-col bg-[#FFFBF5] overflow-y-auto p-4 space-y-4">
+          {/* Direita: Resumo + Pagamento + Calculadora de Troco */}
+          <div className="lg:col-span-5 flex flex-col bg-[#FFFBF5] overflow-y-auto p-4 space-y-3.5">
             <div className="grid grid-cols-1 gap-2.5">
               <div>
                 <label className="block text-xs font-bold text-[#5C3D2E] mb-1">
@@ -254,16 +344,22 @@ export default function PosSaleModal({
                   className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm"
                 />
               </div>
+
               <div>
                 <label className="block text-xs font-bold text-[#5C3D2E] mb-1">
-                  Forma de pagamento
+                  Forma de pagamento (F5 Dinheiro • F6 Alternar)
                 </label>
                 <div className="grid grid-cols-4 gap-1.5">
                   {PAYMENT_OPTIONS.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setPaymentMethod(opt.id)}
+                      onClick={() => {
+                        setPaymentMethod(opt.id);
+                        if (opt.id === 'dinheiro') {
+                          setTimeout(() => cashInputRef.current?.focus(), 40);
+                        }
+                      }}
                       className={`py-2 rounded-xl text-xs font-extrabold border cursor-pointer transition ${
                         paymentMethod === opt.id
                           ? 'bg-[#9B2B1B] text-white border-[#9B2B1B]'
@@ -275,6 +371,79 @@ export default function PosSaleModal({
                   ))}
                 </div>
               </div>
+
+              {/* CALCULADORA DE TROCO (QUANDO PAGAR EM DINHEIRO) */}
+              {paymentMethod === 'dinheiro' && (
+                <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
+                      <Banknote className="w-4 h-4 text-emerald-700" />
+                      <span>Valor recebido (R$)</span>
+                    </label>
+                    <input
+                      ref={cashInputRef}
+                      type="number"
+                      step="0.50"
+                      min="0"
+                      value={cashReceived}
+                      onChange={(e) => setCashReceived(e.target.value)}
+                      placeholder={total > 0 ? total.toFixed(2) : '0,00'}
+                      className="w-28 px-3 py-1.5 rounded-xl border border-emerald-400 bg-white text-right font-mono font-extrabold text-base text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  {/* Botões rápidos de cédula */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {total > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCashReceived(total.toFixed(2))}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+                      >
+                        Exato
+                      </button>
+                    )}
+                    {[10, 20, 50, 100].map((bill) => (
+                      <button
+                        key={bill}
+                        type="button"
+                        onClick={() => setCashReceived(String(bill))}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+                      >
+                        R$ {bill}
+                      </button>
+                    ))}
+                    {cashReceived && (
+                      <button
+                        type="button"
+                        onClick={() => setCashReceived('')}
+                        className="px-2 py-1 rounded-lg text-[11px] font-bold text-emerald-800 underline cursor-pointer"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Resultado do troco */}
+                  {changeDue !== null && total > 0 && (
+                    <div
+                      className={`rounded-xl px-3 py-2 flex items-center justify-between font-extrabold ${
+                        changeDue < 0
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      <span className="text-xs uppercase tracking-wide">
+                        {changeDue < 0 ? 'Falta receber:' : 'Troco a devolver:'}
+                      </span>
+                      <span className="text-lg font-mono">
+                        {formatBRL(Math.abs(changeDue))}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-[#5C3D2E] mb-1">
                   Observação (opcional)
@@ -283,19 +452,19 @@ export default function PosSaleModal({
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ex: Sem cebola, para viagem..."
+                  placeholder="Ex: Sem milho, para viagem..."
                   className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm"
                 />
               </div>
             </div>
 
             {/* Itens selecionados */}
-            <div className="flex-1 space-y-1.5 min-h-[120px]">
+            <div className="flex-1 space-y-1.5 min-h-[100px]">
               <p className="text-xs font-extrabold uppercase tracking-wider text-[#7A5948]">
                 Itens da venda ({cartItems.reduce((s, i) => s + i.qty, 0)})
               </p>
               {cartItems.length === 0 ? (
-                <p className="text-xs text-[#9C8272] py-6 text-center border border-dashed border-[#E5D3BE] rounded-xl">
+                <p className="text-xs text-[#9C8272] py-5 text-center border border-dashed border-[#E5D3BE] rounded-xl">
                   Clique nos produtos à esquerda para adicionar
                 </p>
               ) : (
@@ -358,7 +527,7 @@ export default function PosSaleModal({
                   className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>{submitting ? 'Salvando...' : 'Finalizar e Imprimir'}</span>
+                  <span>{submitting ? 'Salvando...' : 'Finalizar e Imprimir (F9)'}</span>
                 </button>
                 <button
                   type="button"
@@ -366,7 +535,7 @@ export default function PosSaleModal({
                   onClick={() => handleFinish(false)}
                   className="py-3 px-4 rounded-xl bg-[#3A2218] hover:bg-[#27150E] disabled:opacity-45 text-white font-bold text-xs cursor-pointer"
                 >
-                  Salvar sem imprimir
+                  Salvar s/ imprimir (F7)
                 </button>
               </div>
             </div>
