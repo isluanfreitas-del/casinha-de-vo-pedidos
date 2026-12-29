@@ -1,11 +1,45 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Play, Square, Wallet, ArrowRight, Save } from 'lucide-react';
+import {
+  X,
+  Play,
+  Square,
+  Wallet,
+  ArrowRight,
+  Save,
+  Plus,
+  Trash2,
+  ArrowUpCircle,
+  ArrowDownCircle,
+} from 'lucide-react';
 import { formatBRL, formatTimeBR } from '../lib/format';
+import { addCashMovement, removeCashMovement } from '../lib/store';
+
+const OPERATION_TYPES = [
+  {
+    id: 'acrescimo',
+    type: 'entrada',
+    label: 'Entrada - Acréscimo',
+    desc: 'Acrescenta valor no caixa (troco extra, reforço, avulso)',
+  },
+  {
+    id: 'sangria',
+    type: 'saida',
+    label: 'Saída - Sangria',
+    desc: 'Retirada de dinheiro da gaveta',
+  },
+  {
+    id: 'despesa',
+    type: 'saida',
+    label: 'Saída - Despesa',
+    desc: 'Pagamento de compra/insumo com dinheiro do caixa',
+  },
+];
 
 export default function CashRegisterModal({
   open,
   onClose,
   session,
+  onSessionChange,
   orders,
   settings,
   onOpenRegister,
@@ -18,6 +52,13 @@ export default function CashRegisterModal({
   const [alsoOpenOnline, setAlsoOpenOnline] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  // Sub-formulário de Novo Lançamento (Acréscimo / Sangria / Despesa)
+  const [showNewMov, setShowNewMov] = useState(false);
+  const [movOpId, setMovOpId] = useState('acrescimo');
+  const [movAmount, setMovAmount] = useState('');
+  const [movPayment, setMovPayment] = useState('dinheiro');
+  const [movNote, setMovNote] = useState('');
+
   useEffect(() => {
     if (!open) return;
     setOpeningInput(
@@ -27,28 +68,56 @@ export default function CashRegisterModal({
     );
     setNoteInput(session?.openingNote || '');
     setAlsoOpenOnline(true);
-  }, [open, session]);
+    setShowNewMov(false);
+  }, [open, session?.isOpen, session?.openingCash, session?.openingNote]);
+
+  const movements = session?.movements || [];
 
   const summary = useMemo(() => {
     const confirmed = orders.filter((o) =>
       ['preparing', 'ready', 'delivered'].includes(o.status)
     );
     const byPayment = { dinheiro: 0, pix: 0, debito: 0, credito: 0 };
-    let total = 0;
+    let totalSales = 0;
     for (const o of confirmed) {
       const v = Number(o.total) || 0;
-      total += v;
+      totalSales += v;
       byPayment[o.payment_method] = (byPayment[o.payment_method] || 0) + v;
     }
+
+    let extraInCash = 0;
+    let extraInAll = 0;
+    let extraOutCash = 0;
+    let extraOutAll = 0;
+
+    for (const m of movements) {
+      const val = Number(m.amount) || 0;
+      if (m.type === 'entrada') {
+        extraInAll += val;
+        if (m.paymentMethod === 'dinheiro') extraInCash += val;
+      } else {
+        extraOutAll += val;
+        if (m.paymentMethod === 'dinheiro') extraOutCash += val;
+      }
+    }
+
     const opening = Math.max(0, Number(String(openingInput).replace(',', '.')) || 0);
+    const cashDrawerFinal = opening + byPayment.dinheiro + extraInCash - extraOutCash;
+    const grandTotalFinal = opening + totalSales + extraInAll - extraOutAll;
+
     return {
       count: confirmed.length,
       byPayment,
-      total,
+      totalSales,
       opening,
-      expectedDrawer: opening + byPayment.dinheiro,
+      extraInCash,
+      extraInAll,
+      extraOutCash,
+      extraOutAll,
+      cashDrawerFinal,
+      grandTotalFinal,
     };
-  }, [orders, openingInput]);
+  }, [orders, openingInput, movements]);
 
   if (!open) return null;
 
@@ -63,7 +132,6 @@ export default function CashRegisterModal({
         openingNote: noteInput.trim(),
         alsoOpenOnline,
       });
-      onClose();
     } finally {
       setBusy(false);
     }
@@ -78,7 +146,6 @@ export default function CashRegisterModal({
         openingCash: amount,
         openingNote: noteInput.trim(),
       });
-      onClose();
     } finally {
       setBusy(false);
     }
@@ -103,11 +170,35 @@ export default function CashRegisterModal({
     }
   }
 
+  function handleSaveMovement(e) {
+    e.preventDefault();
+    const val = Number(String(movAmount).replace(',', '.'));
+    if (!Number.isFinite(val) || val <= 0) return;
+    const op = OPERATION_TYPES.find((o) => o.id === movOpId) || OPERATION_TYPES[0];
+    const updated = addCashMovement({
+      type: op.type,
+      label: op.label,
+      amount: val,
+      paymentMethod: movPayment,
+      note: movNote,
+    });
+    onSessionChange?.(updated);
+    setMovAmount('');
+    setMovNote('');
+    setShowNewMov(false);
+  }
+
+  function handleDeleteMovement(id) {
+    if (!window.confirm('Excluir este lançamento do caixa?')) return;
+    const updated = removeCashMovement(id);
+    onSessionChange?.(updated);
+  }
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3">
-      <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-[#E5D3BE] overflow-hidden animate-fade-up">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white w-full max-w-5xl max-h-[94vh] rounded-3xl shadow-2xl border border-[#E5D3BE] flex flex-col overflow-hidden animate-fade-up">
         {/* Barra superior estilo Consumer */}
-        <div className="px-5 py-3.5 bg-[#3A2218] text-[#FFF8EF] flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-[#3A2218] text-[#FFF8EF] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <Wallet className="w-5 h-5 text-[#F4B942]" />
             <h2 className="font-display text-lg font-bold">
@@ -136,12 +227,12 @@ export default function CashRegisterModal({
           </div>
         </div>
 
-        {/* Corpo em 2 colunas (idêntico à lógica do Consumer) */}
-        <div className="grid grid-cols-1 md:grid-cols-12">
-          {/* Coluna Esquerda: Status + Saldo Inicial + Observação + Abrir/Fechar */}
+        {/* Corpo em 3 áreas (igual ao Consumer: Lateral | Movimentação | Resumo) */}
+        <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
+          {/* Coluna 1: Status + Saldo Inicial + Observação + Abrir/Fechar */}
           <form
             onSubmit={handleOpenClick}
-            className="md:col-span-5 bg-[#FBF3E7] border-b md:border-b-0 md:border-r border-[#EBDCCB] p-5 space-y-4"
+            className="lg:col-span-4 bg-[#FBF3E7] border-b lg:border-b-0 lg:border-r border-[#EBDCCB] p-5 space-y-4"
           >
             <div
               className={`w-full py-2.5 px-4 rounded-xl text-center font-extrabold text-sm tracking-wide text-white shadow-xs ${
@@ -153,7 +244,7 @@ export default function CashRegisterModal({
 
             <div>
               <label className="block text-xs font-bold text-[#3A2218] mb-1">
-                Saldo inicial (dinheiro na gaveta):
+                Saldo inicial (dinheiro):
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-2.5 text-sm font-bold text-[#7A5948]">
@@ -189,10 +280,10 @@ export default function CashRegisterModal({
                 Observação:
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
-                placeholder="Ex: Turno noite — troco em notas miúdas..."
+                placeholder="Ex: Turno noite — troco inicial..."
                 className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-xs resize-none focus:outline-none focus:border-[#9B2B1B]"
               />
             </div>
@@ -206,7 +297,7 @@ export default function CashRegisterModal({
                     onChange={(e) => setAlsoOpenOnline(e.target.checked)}
                     className="w-4 h-4 accent-[#9B2B1B]"
                   />
-                  <span>Também abrir cardápio online para pedidos</span>
+                  <span>Também abrir cardápio online</span>
                 </label>
 
                 <button
@@ -242,91 +333,264 @@ export default function CashRegisterModal({
             )}
           </form>
 
-          {/* Coluna Direita: Resumo ao vivo da sessão */}
-          <div className="md:col-span-7 p-5 flex flex-col justify-between space-y-4">
-            {!session?.isOpen && summary.count === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center py-10 px-4 space-y-2 text-[#7A5948]">
-                <Wallet className="w-12 h-12 text-[#D8C2A8]" />
-                <p className="font-bold text-sm text-[#3A2218]">
-                  Não há entradas ou saídas registradas hoje.
-                </p>
-                <p className="text-xs">
-                  Informe o <strong>Saldo inicial (dinheiro)</strong> à esquerda e clique em{' '}
-                  <strong>Abrir Caixa</strong> para iniciar o expediente.
-                </p>
+          {/* Coluna 2: Movimentação (Acréscimos / Sangrias / Despesas — estilo Consumer) */}
+          <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EBDCCB] p-5 flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-[#3A2218]">
+                  Movimentação Extra
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowNewMov((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Novo Lançamento</span>
+                </button>
               </div>
-            ) : (
-              <div className="space-y-4">
-                <div>
-                  <h3 className="font-display text-base font-bold text-[#3A2218]">
-                    Movimentação do Dia ({summary.count} pedidos confirmados)
-                  </h3>
-                  <p className="text-xs text-[#7A5948]">
-                    Se precisar corrigir algum lançamento (ex: Débito ↔ Crédito), clique em
-                    Conferir / Corrigir Pagamentos abaixo.
+
+              {/* Formulário Adicionar Entrada / Saída no Caixa */}
+              {showNewMov && (
+                <form
+                  onSubmit={handleSaveMovement}
+                  className="rounded-2xl bg-[#FFF8EF] border-2 border-[#F28C28] p-3.5 space-y-3 animate-fade-up"
+                >
+                  <p className="text-xs font-extrabold text-[#3A2218]">
+                    Adicionar Entrada / Saída no Caixa
                   </p>
+
+                  <div className="space-y-1.5">
+                    {OPERATION_TYPES.map((op) => (
+                      <label
+                        key={op.id}
+                        className={`flex items-start gap-2 p-2 rounded-xl border cursor-pointer text-xs ${
+                          movOpId === op.id
+                            ? 'bg-white border-[#9B2B1B] font-bold'
+                            : 'bg-white/60 border-[#E5D3BE]'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="mov_op"
+                          checked={movOpId === op.id}
+                          onChange={() => setMovOpId(op.id)}
+                          className="mt-0.5 accent-[#9B2B1B]"
+                        />
+                        <div>
+                          <div className="text-[#3A2218] font-bold">{op.label}</div>
+                          <div className="text-[10px] text-[#7A5948] font-normal">{op.desc}</div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Valor (R$) *</label>
+                      <input
+                        type="number"
+                        step="0.50"
+                        min="0.01"
+                        required
+                        autoFocus
+                        value={movAmount}
+                        onChange={(e) => setMovAmount(e.target.value)}
+                        placeholder="0,00"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white font-mono font-bold text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Forma</label>
+                      <select
+                        value={movPayment}
+                        onChange={(e) => setMovPayment(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-xl border border-[#DFCBB4] bg-white text-xs font-bold"
+                      >
+                        <option value="dinheiro">Dinheiro</option>
+                        <option value="pix">Pix</option>
+                        <option value="debito">Débito</option>
+                        <option value="credito">Crédito</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Observação</label>
+                    <input
+                      type="text"
+                      value={movNote}
+                      onChange={(e) => setMovNote(e.target.value)}
+                      placeholder="Ex: Reforço de troco / Compra de gelo"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-xs"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewMov(false)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E5D3BE] text-xs font-bold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Salvar Lançamento
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Lista de lançamentos do dia */}
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {session?.isOpen && (
+                  <div className="px-3 py-2 rounded-xl bg-[#FBF3E7] border border-[#EBDCCB] flex items-center justify-between text-xs">
+                    <div>
+                      <p className="font-bold text-[#3A2218]">SALDO INICIAL</p>
+                      <p className="text-[10px] text-[#7A5948]">
+                        {formatTimeBR(session.openedAt)} • Dinheiro
+                      </p>
+                    </div>
+                    <span className="font-mono font-extrabold text-emerald-700">
+                      +{formatBRL(summary.opening)}
+                    </span>
+                  </div>
+                )}
+
+                {movements.length === 0 ? (
+                  <p className="text-xs text-[#9C8272] py-6 text-center border border-dashed border-[#E5D3BE] rounded-xl">
+                    Nenhum acréscimo ou sangria lançado hoje.
+                    <br />
+                    Clique em <strong>+ Novo Lançamento</strong> acima para acrescentar ou retirar
+                    valores.
+                  </p>
+                ) : (
+                  movements.map((m) => (
+                    <div
+                      key={m.id}
+                      className="px-3 py-2 rounded-xl bg-white border border-[#EBDCCB] flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        {m.type === 'entrada' ? (
+                          <ArrowUpCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <ArrowDownCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#3A2218] truncate">{m.label}</p>
+                          <p className="text-[10px] text-[#7A5948] truncate">
+                            {formatTimeBR(m.at)} • {m.paymentMethod.toUpperCase()}
+                            {m.note ? ` • ${m.note}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`font-mono font-extrabold ${
+                            m.type === 'entrada' ? 'text-emerald-700' : 'text-red-600'
+                          }`}
+                        >
+                          {m.type === 'entrada' ? '+' : '-'}
+                          {formatBRL(m.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMovement(m.id)}
+                          className="p-1 rounded hover:bg-red-50 text-red-500 cursor-pointer"
+                          title="Excluir lançamento"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Coluna 3: Resumo estilo Consumer */}
+          <div className="lg:col-span-4 p-5 flex flex-col justify-between space-y-4 bg-[#FFFDF9]">
+            <div className="space-y-3">
+              <h3 className="font-display text-base font-bold text-[#3A2218]">
+                Resumo do Caixa ({summary.count} pedidos)
+              </h3>
+
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between py-1 border-b border-[#F3E9DC]">
+                  <span className="font-bold text-[#5C3D2E]">(+) SALDO INICIAL</span>
+                  <span className="font-mono font-bold">{formatBRL(summary.opening)}</span>
                 </div>
 
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between py-1.5 border-b border-[#F3E9DC]">
-                    <span className="text-[#5C3D2E] font-semibold">Saldo inicial (dinheiro)</span>
-                    <span className="font-mono font-bold">{formatBRL(summary.opening)}</span>
+                <div className="pt-1">
+                  <p className="text-[10px] font-extrabold uppercase text-[#7A5948] mb-1">
+                    (+) VENDAS CONFIRMADAS
+                  </p>
+                  <div className="flex justify-between py-0.5">
+                    <span>💵 Dinheiro</span>
+                    <span className="font-mono font-bold">{formatBRL(summary.byPayment.dinheiro)}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F3E9DC]">
-                    <span className="text-[#5C3D2E] font-semibold">💵 Vendas em Dinheiro</span>
-                    <span className="font-mono font-bold text-amber-900">
-                      {formatBRL(summary.byPayment.dinheiro)}
-                    </span>
+                  <div className="flex justify-between py-0.5">
+                    <span>💠 Pix</span>
+                    <span className="font-mono font-bold">{formatBRL(summary.byPayment.pix)}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F3E9DC]">
-                    <span className="text-[#5C3D2E] font-semibold">💠 Vendas no Pix</span>
-                    <span className="font-mono font-bold text-emerald-700">
-                      {formatBRL(summary.byPayment.pix)}
-                    </span>
+                  <div className="flex justify-between py-0.5">
+                    <span>💳 Débito</span>
+                    <span className="font-mono font-bold">{formatBRL(summary.byPayment.debito)}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F3E9DC]">
-                    <span className="text-[#5C3D2E] font-semibold">💳 Cartão de Débito</span>
-                    <span className="font-mono font-bold text-sky-900">
-                      {formatBRL(summary.byPayment.debito)}
-                    </span>
+                  <div className="flex justify-between py-0.5">
+                    <span>💳 Crédito</span>
+                    <span className="font-mono font-bold">{formatBRL(summary.byPayment.credito)}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F3E9DC]">
-                    <span className="text-[#5C3D2E] font-semibold">💳 Cartão de Crédito</span>
-                    <span className="font-mono font-bold text-indigo-900">
-                      {formatBRL(summary.byPayment.credito)}
-                    </span>
-                  </div>
+                </div>
 
-                  <div className="flex justify-between pt-2 text-base font-extrabold text-[#9B2B1B]">
-                    <span>Total de Vendas</span>
-                    <span className="font-mono">{formatBRL(summary.total)}</span>
+                <div className="pt-1 border-t border-[#F3E9DC] space-y-1">
+                  <div className="flex justify-between text-emerald-700 font-bold">
+                    <span>(+) ACRÉSCIMOS / ENTRADAS</span>
+                    <span className="font-mono">{formatBRL(summary.extraInAll)}</span>
                   </div>
-                  <div className="flex justify-between rounded-xl bg-[#FFF8EF] border border-[#F0DCC3] px-3 py-2 text-sm font-extrabold text-[#3A2218]">
-                    <span>🗄️ Esperado na Gaveta (Inicial + Dinheiro)</span>
-                    <span className="font-mono">{formatBRL(summary.expectedDrawer)}</span>
+                  <div className="flex justify-between text-red-600 font-bold">
+                    <span>(-) SANGRIAS / SAÍDAS</span>
+                    <span className="font-mono">{formatBRL(summary.extraOutAll)}</span>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t-2 border-[#EBDCCB] space-y-1.5">
+                  <div className="flex justify-between rounded-xl bg-[#FFF8EF] border border-[#F0DCC3] px-3 py-2 text-xs font-extrabold text-[#3A2218]">
+                    <span>(=) SOMENTE DINHEIRO</span>
+                    <span className="font-mono text-sm">{formatBRL(summary.cashDrawerFinal)}</span>
+                  </div>
+                  <div className="flex justify-between rounded-xl bg-[#3A2218] text-[#FFF8EF] px-3 py-2 text-xs font-extrabold">
+                    <span>(=) SALDO FINAL (TUDO)</span>
+                    <span className="font-mono text-sm text-[#F4B942]">
+                      {formatBRL(summary.grandTotalFinal)}
+                    </span>
                   </div>
                 </div>
               </div>
-            )}
+            </div>
 
-            <div className="pt-3 border-t border-[#EFE2D2] flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-[#FBF3E7] text-[#5C3D2E] text-xs font-bold cursor-pointer"
-              >
-                Voltar
-              </button>
+            <div className="pt-3 border-t border-[#EFE2D2] flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   onGoToClosing?.();
                 }}
-                className="px-4 py-2 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Conferir / Corrigir Pagamentos (F2)</span>
                 <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2 rounded-xl bg-[#FBF3E7] text-[#5C3D2E] text-xs font-bold cursor-pointer"
+              >
+                Voltar ao Caixa
               </button>
             </div>
           </div>

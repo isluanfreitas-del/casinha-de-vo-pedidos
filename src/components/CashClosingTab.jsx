@@ -93,7 +93,25 @@ export default function CashClosingTab({
     }
 
     const topProducts = Object.values(productCounts).sort((a, b) => b.qty - a.qty);
-    const expectedDrawer = openingCash + byPayment.dinheiro;
+
+    const movements = cashSession?.movements || [];
+    let extraInCash = 0;
+    let extraInAll = 0;
+    let extraOutCash = 0;
+    let extraOutAll = 0;
+    for (const m of movements) {
+      const val = Number(m.amount) || 0;
+      if (m.type === 'entrada') {
+        extraInAll += val;
+        if (m.paymentMethod === 'dinheiro') extraInCash += val;
+      } else {
+        extraOutAll += val;
+        if (m.paymentMethod === 'dinheiro') extraOutCash += val;
+      }
+    }
+
+    const expectedDrawer = openingCash + byPayment.dinheiro + extraInCash - extraOutCash;
+    const grandTotalWithMovements = openingCash + totalRevenue + extraInAll - extraOutAll;
     const drawerDiff = countedCash !== null && Number.isFinite(countedCash)
       ? countedCash - expectedDrawer
       : null;
@@ -112,11 +130,17 @@ export default function CashClosingTab({
       avgTicket: confirmed.length > 0 ? totalRevenue / confirmed.length : 0,
       topProducts,
       openingCash,
+      movements,
+      extraInCash,
+      extraInAll,
+      extraOutCash,
+      extraOutAll,
       expectedDrawer,
+      grandTotalWithMovements,
       countedCash: countedCash !== null && Number.isFinite(countedCash) ? countedCash : null,
       drawerDiff,
     };
-  }, [orders, openingCash, countedCash]);
+  }, [orders, openingCash, countedCash, cashSession?.movements]);
 
   function handleOpeningCashChange(val) {
     setOpeningCashInput(val);
@@ -165,6 +189,8 @@ export default function CashClosingTab({
       `━━━━━━━━━━━━━━━`,
       `🗄️ *GAVETA (DINHEIRO)*`,
       `Fundo inicial: ${formatBRL(stats.openingCash)}`,
+      stats.extraInAll > 0 ? `(+) Acréscimos / Entradas: ${formatBRL(stats.extraInAll)}` : null,
+      stats.extraOutAll > 0 ? `(-) Sangrias / Saídas: ${formatBRL(stats.extraOutAll)}` : null,
       `Esperado na gaveta: *${formatBRL(stats.expectedDrawer)}*`,
       stats.countedCash !== null
         ? `Contado na gaveta: ${formatBRL(stats.countedCash)} (Diferença: ${stats.drawerDiff > 0 ? '+' : ''}${formatBRL(stats.drawerDiff)})`
@@ -355,7 +381,14 @@ export default function CashClosingTab({
             </div>
 
             <div className="rounded-xl bg-white border border-[#EBDCCB] px-3 py-2">
-              <p className="text-[11px] font-bold text-[#7A5948]">Esperado na gaveta</p>
+              <p className="text-[11px] font-bold text-[#7A5948]">
+                Esperado na gaveta
+                {(stats.extraInCash > 0 || stats.extraOutCash > 0) && (
+                  <span className="ml-1 text-[10px] text-emerald-700">
+                    (+{formatBRL(stats.extraInCash)} / -{formatBRL(stats.extraOutCash)})
+                  </span>
+                )}
+              </p>
               <p className="text-base font-extrabold text-[#3A2218] font-mono">
                 {formatBRL(stats.expectedDrawer)}
               </p>

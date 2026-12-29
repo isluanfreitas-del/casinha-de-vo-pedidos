@@ -92,6 +92,18 @@ export default function ThermalTicket({ order, closingReport, settings, isReprin
               <span>(+) VENDAS DINHEIRO:</span>
               <span>{formatBRL(closingReport.byPayment.dinheiro)}</span>
             </div>
+            {(closingReport.extraInAll > 0 || closingReport.extraOutAll > 0) && (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>(+) ACRÉSCIMOS:</span>
+                  <span>{formatBRL(closingReport.extraInAll)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>(-) SANGRIAS / SAÍDAS:</span>
+                  <span>{formatBRL(closingReport.extraOutAll)}</span>
+                </div>
+              </>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 900 }}>
               <span>(=) ESPERADO GAVETA:</span>
               <span>{formatBRL(closingReport.expectedDrawer)}</span>

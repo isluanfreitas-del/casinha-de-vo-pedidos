@@ -615,7 +615,20 @@ export function getTodayCashSession() {
   const key = `${CASH_SESSION_PREFIX}${dateStr}`;
   try {
     const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        date: dateStr,
+        isOpen: false,
+        openingCash: 0,
+        openingNote: '',
+        openedAt: null,
+        closedAt: null,
+        movements: [],
+        ...parsed,
+        movements: Array.isArray(parsed.movements) ? parsed.movements : [],
+      };
+    }
   } catch {
     // ignore
   }
@@ -626,18 +639,47 @@ export function getTodayCashSession() {
     openingNote: '',
     openedAt: null,
     closedAt: null,
+    movements: [],
   };
 }
 
 export function saveTodayCashSession(patch) {
   const current = getTodayCashSession();
-  const next = { ...current, ...patch, date: getBahiaParts().dateStr };
+  const next = {
+    ...current,
+    ...patch,
+    movements: Array.isArray(patch.movements) ? patch.movements : current.movements || [],
+    date: getBahiaParts().dateStr,
+  };
   try {
     localStorage.setItem(`${CASH_SESSION_PREFIX}${next.date}`, JSON.stringify(next));
   } catch {
     // ignore
   }
   return next;
+}
+
+export function addCashMovement({ type, label, amount, paymentMethod = 'dinheiro', note = '' }) {
+  const current = getTodayCashSession();
+  const entry = {
+    id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type: type === 'saida' ? 'saida' : 'entrada', // entrada (Acréscimo) | saida (Sangria/Despesa)
+    label: label || (type === 'saida' ? 'Saída - Sangria' : 'Entrada - Acréscimo'),
+    amount: Math.max(0, Number(amount) || 0),
+    paymentMethod,
+    note: note.trim(),
+    at: new Date().toISOString(),
+  };
+  return saveTodayCashSession({
+    movements: [...(current.movements || []), entry],
+  });
+}
+
+export function removeCashMovement(movementId) {
+  const current = getTodayCashSession();
+  return saveTodayCashSession({
+    movements: (current.movements || []).filter((m) => m.id !== movementId),
+  });
 }
 
 export async function incrementPrintCount(orderId) {

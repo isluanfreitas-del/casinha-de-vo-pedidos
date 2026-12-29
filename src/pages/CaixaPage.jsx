@@ -1343,6 +1343,7 @@ export default function CaixaPage() {
         open={cashModalOpen}
         onClose={() => setCashModalOpen(false)}
         session={cashSession}
+        onSessionChange={setCashSession}
         orders={orders}
         settings={settings}
         onOpenRegister={handleOpenRegister}
