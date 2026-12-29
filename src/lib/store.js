@@ -682,6 +682,68 @@ export function removeCashMovement(movementId) {
   });
 }
 
+// ============================================================================
+// CÓDIGOS PERSONALIZADOS DE PRODUTOS NO PDV (IGUAL CONSUMER: 3, 11, 11z, 22...)
+// ============================================================================
+const PRODUCT_CODES_KEY = 'casinha_de_vo_product_codes_v1';
+
+// Padrões pré-mapeados conforme a tabela de códigos já usada no balcão
+const DEFAULT_CODES_BY_NAME = [
+  { match: 'café preto g', code: '3' },
+  { match: 'cafe preto g', code: '3' },
+  { match: 'café com leite p', code: '4' },
+  { match: 'cafe com leite p', code: '4' },
+  { match: 'café com leite g', code: '5' },
+  { match: 'cafe com leite g', code: '5' },
+  { match: 'suco natural', code: '6' },
+  { match: 'coca-cola zero', code: '11z' },
+  { match: 'coca cola zero', code: '11z' },
+  { match: 'coca-cola (lata)', code: '11' },
+  { match: 'coca cola (lata)', code: '11' },
+  { match: 'fanta laranja', code: '12' },
+  { match: 'guaraná antarctica', code: '13' },
+  { match: 'guarana antarctica', code: '13' },
+  { match: 'café preto p', code: '22' },
+  { match: 'cafe preto p', code: '22' },
+];
+
+export function getProductCodesMap() {
+  try {
+    const raw = localStorage.getItem(PRODUCT_CODES_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function setProductCode(productId, code) {
+  if (!productId) return;
+  const map = getProductCodesMap();
+  const clean = String(code || '').trim();
+  if (!clean) {
+    delete map[productId];
+  } else {
+    map[productId] = clean;
+  }
+  try {
+    localStorage.setItem(PRODUCT_CODES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+  return map;
+}
+
+export function getProductCode(product, customMap = null) {
+  if (!product) return '';
+  const map = customMap || getProductCodesMap();
+  if (Object.prototype.hasOwnProperty.call(map, product.id)) {
+    return map[product.id] || '';
+  }
+  const lower = String(product.name || '').toLowerCase();
+  const found = DEFAULT_CODES_BY_NAME.find((entry) => lower.includes(entry.match));
+  return found ? found.code : '';
+}
+
 export async function incrementPrintCount(orderId) {
   const nowIso = new Date().toISOString();
   if (!isSupabaseConfigured) {

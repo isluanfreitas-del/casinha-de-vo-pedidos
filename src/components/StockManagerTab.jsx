@@ -14,14 +14,18 @@ import {
 import {
   createStockPool,
   deleteProduct,
+  getProductCode,
+  getProductCodesMap,
   quickUpdateProduct,
   saveProduct,
+  setProductCode,
   updateStockPool,
 } from '../lib/store';
 import { formatBRL } from '../lib/format';
 
 const EMPTY_FORM = {
   id: null,
+  custom_code: '',
   name: '',
   description: '',
   category: 'Pastéis',
@@ -40,6 +44,7 @@ const EMPTY_FORM = {
 
 export default function StockManagerTab({ products, pools, onRefresh }) {
   const [editing, setEditing] = useState(null);
+  const [codesMap, setCodesMap] = useState(() => getProductCodesMap());
   const [saving, setSaving] = useState(false);
   const [newPoolName, setNewPoolName] = useState('');
   const [newPoolQty, setNewPoolQty] = useState(20);
@@ -78,6 +83,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     setEditing({
       id: prod.id,
       isDuplicate: false,
+      custom_code: getProductCode(prod, codesMap),
       name: prod.name,
       description: prod.description || '',
       category: prod.category,
@@ -99,6 +105,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     setEditing({
       id: null,
       isDuplicate: true,
+      custom_code: '',
       name: `${prod.name} (Cópia)`,
       description: prod.description || '',
       category: prod.category,
@@ -121,7 +128,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     if (!editing?.name?.trim()) return;
     setSaving(true);
     try {
-      await saveProduct({
+      const saved = await saveProduct({
         ...editing,
         normal_price: Number(String(editing.normal_price).replace(',', '.')) || 0,
         promo_price: Number(String(editing.promo_price).replace(',', '.')) || 0,
@@ -133,6 +140,10 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
               .filter(Boolean)
           : [],
       });
+      if (saved?.id) {
+        const nextMap = setProductCode(saved.id, editing.custom_code);
+        if (nextMap) setCodesMap({ ...nextMap });
+      }
       setEditing(null);
       onRefresh();
     } finally {
@@ -318,6 +329,11 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                     <span className="text-2xl">{prod.emoji}</span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
+                        {getProductCode(prod, codesMap) && (
+                          <span className="font-mono text-[11px] font-extrabold bg-[#3A2218] text-[#F4B942] px-2 py-0.5 rounded-md">
+                            Cód {getProductCode(prod, codesMap)}
+                          </span>
+                        )}
                         <span className="font-bold text-sm text-[#3A2218]">{prod.name}</span>
                         <span
                           className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -468,7 +484,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
             </div>
 
             <form onSubmit={handleSaveProduct} className="p-5 space-y-4">
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-6 gap-3">
                 <div className="col-span-3">
                   <label className="block text-xs font-bold mb-1">Nome do produto *</label>
                   <input
@@ -482,6 +498,16 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                     placeholder="Ex: Pastel de Carne"
                     className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold mb-1">Código rápido (PDV)</label>
+                  <input
+                    type="text"
+                    value={editing.custom_code || ''}
+                    onChange={(e) => setEditing({ ...editing, custom_code: e.target.value })}
+                    placeholder="Ex: 3, 11z, 22"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm font-mono font-bold"
                   />
                 </div>
                 <div>
