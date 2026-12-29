@@ -29,14 +29,18 @@ import {
   MicOff,
   ExternalLink,
   Ban,
+  Wallet,
 } from 'lucide-react';
 import {
   cancelOrderAtomic,
   confirmOrderPayment,
   fetchStoreBundle,
   fetchTodayOrders,
+  getTodayCashSession,
   incrementPrintCount,
+  saveTodayCashSession,
   subscribeRealtime,
+  updateOrderPaymentMethod,
   updateOrderStatus,
   updateStoreSettings,
 } from '../lib/store';
@@ -63,6 +67,7 @@ import ThermalTicket from '../components/ThermalTicket';
 import PosSaleModal from '../components/PosSaleModal';
 import StockManagerTab from '../components/StockManagerTab';
 import CashClosingTab from '../components/CashClosingTab';
+import CashRegisterModal from '../components/CashRegisterModal';
 
 const AUTH_SESSION_KEY = 'casinha_de_vo_caixa_unlocked_v1';
 
@@ -129,6 +134,8 @@ export default function CaixaPage() {
   // Modais e Impressão
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [posOpen, setPosOpen] = useState(false);
+  const [cashSession, setCashSession] = useState(() => getTodayCashSession());
+  const [cashModalOpen, setCashModalOpen] = useState(false);
   const [printJob, setPrintJob] = useState(null); // { order, isReprint }
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedKitchenLink, setCopiedKitchenLink] = useState(false);
@@ -355,7 +362,7 @@ export default function CaixaPage() {
 
   // Atalhos de teclado padrão Consumer (F5 PDV, F6 Imprimir, F7 Confirmar s/ imprimir, F3 Estoque, F4 WhatsApp, F2 Fechamento)
   useEffect(() => {
-    if (!unlocked || posOpen) return;
+    if (!unlocked || posOpen || cashModalOpen) return;
     function onKeyDown(e) {
       const tag = e.target?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -403,7 +410,7 @@ export default function CaixaPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [unlocked, posOpen, selectedOrder, handleConfirmAndPrint, triggerPrint]);
+  }, [unlocked, posOpen, cashModalOpen, selectedOrder, handleConfirmAndPrint, triggerPrint]);
 
   // Filtro de busca e agrupamento Kanban
   const filteredOrders = useMemo(() => {
@@ -504,6 +511,51 @@ export default function CaixaPage() {
     setTimeout(() => setCopiedInvite(false), 2500);
   }
 
+  async function handleOpenRegister({ openingCash, openingNote, alsoOpenOnline }) {
+    const updated = saveTodayCashSession({
+      isOpen: true,
+      openingCash,
+      openingNote,
+      openedAt: new Date().toISOString(),
+      closedAt: null,
+    });
+    setCashSession(updated);
+    if (alsoOpenOnline && settings && !settings.is_open) {
+      await updateStoreSettings({ is_open: true });
+      await loadAll();
+    }
+  }
+
+  async function handleUpdateRegister({ openingCash, openingNote }) {
+    const updated = saveTodayCashSession({ openingCash, openingNote });
+    setCashSession(updated);
+  }
+
+  async function handleCloseRegister() {
+    const updated = saveTodayCashSession({
+      isOpen: false,
+      closedAt: new Date().toISOString(),
+    });
+    setCashSession(updated);
+    if (settings?.is_open) {
+      await updateStoreSettings({ is_open: false });
+      await loadAll();
+    }
+  }
+
+  async function handleChangeOrderPayment(order, newMethod) {
+    if (!order || order.payment_method === newMethod || actionBusy) return;
+    setActionBusy(true);
+    try {
+      await updateOrderPaymentMethod(order.id, newMethod);
+      await loadAll();
+    } catch (err) {
+      alert(err.message || 'Erro ao alterar forma de pagamento.');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   function handleUnlockSubmit(e) {
     e.preventDefault();
     const expected = settings?.caixa_pin || import.meta.env.VITE_CAIXA_PIN || '7788';
@@ -512,6 +564,11 @@ export default function CaixaPage() {
       sessionStorage.setItem(AUTH_SESSION_KEY, '1');
       setUnlocked(true);
       setPinError('');
+      const currentSession = getTodayCashSession();
+      setCashSession(currentSession);
+      if (!currentSession.isOpen) {
+        setCashModalOpen(true);
+      }
     } else {
       setPinError('PIN incorreto. Tente novamente.');
     }
@@ -640,6 +697,24 @@ export default function CaixaPage() {
 
             {/* Ações Críticas (sempre acessíveis em 1 clique) */}
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCashModalOpen(true)}
+                className={`px-3.5 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1.5 shadow cursor-pointer transition ${
+                  cashSession?.isOpen
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-[#D9303E] hover:bg-[#B82430] text-white animate-pulse'
+                }`}
+                title="Abrir ou Fechar Caixa do dia (estilo Consumer)"
+              >
+                <Wallet className="w-4 h-4" />
+                <span>
+                  {cashSession?.isOpen
+                    ? `Caixa Aberto (${formatBRL(cashSession.openingCash)})`
+                    : 'Abrir Caixa'}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setPosOpen(true)}
@@ -855,6 +930,26 @@ export default function CaixaPage() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Banner estilo Consumer caso o Caixa do dia ainda não tenha sido aberto */}
+        {!cashSession?.isOpen && (
+          <div className="bg-[#D9303E] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+              <Wallet className="w-4 h-4 shrink-0" />
+              <span>
+                Caixa de hoje ainda está fechado — informe o saldo inicial (troco da gaveta) para
+                iniciar o expediente.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCashModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-lg bg-white text-[#B82430] font-extrabold text-xs shadow-xs cursor-pointer hover:bg-red-50"
+            >
+              ▶ Abrir Caixa Agora
+            </button>
           </div>
         )}
 
@@ -1203,6 +1298,8 @@ export default function CaixaPage() {
             <CashClosingTab
               orders={orders}
               settings={settings}
+              cashSession={cashSession}
+              onCashSessionChange={setCashSession}
               onRefresh={loadAll}
               onPrintClosing={(report) => setPrintJob({ closingReport: report })}
               onTestPrint={() =>
@@ -1240,6 +1337,22 @@ export default function CaixaPage() {
           <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">Esc</kbd> Voltar</span>
         </footer>
       </div>
+
+      {/* Modal Abrir / Fechar Caixa (estilo Consumer) */}
+      <CashRegisterModal
+        open={cashModalOpen}
+        onClose={() => setCashModalOpen(false)}
+        session={cashSession}
+        orders={orders}
+        settings={settings}
+        onOpenRegister={handleOpenRegister}
+        onUpdateRegister={handleUpdateRegister}
+        onCloseRegister={handleCloseRegister}
+        onGoToClosing={() => {
+          setFocusMode(false);
+          setActiveTab('fechamento');
+        }}
+      />
 
       {/* Modal de Venda Presencial (F2) */}
       <PosSaleModal
@@ -1297,18 +1410,53 @@ export default function CaixaPage() {
                 </div>
               )}
 
-              {/* Status + Pagamento */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className={`px-3 py-1 rounded-full text-xs font-extrabold ${
-                    (STATUS_META[selectedOrder.status] || STATUS_META.awaiting_pix).badge
-                  }`}
-                >
-                  {(STATUS_META[selectedOrder.status] || STATUS_META.awaiting_pix).label}
-                </span>
-                <span className="text-xs font-bold text-[#5C3D2E] uppercase">
-                  Pagamento: {selectedOrder.payment_method} • Impressões: {selectedOrder.printed_count || 0}x
-                </span>
+              {/* Status + Pagamento (editável para corrigir lançamentos antes do fechamento) */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                      (STATUS_META[selectedOrder.status] || STATUS_META.awaiting_pix).badge
+                    }`}
+                  >
+                    {(STATUS_META[selectedOrder.status] || STATUS_META.awaiting_pix).label}
+                  </span>
+                  <span className="text-xs font-bold text-[#5C3D2E] uppercase">
+                    Impressões: {selectedOrder.printed_count || 0}x
+                  </span>
+                </div>
+
+                {!['cancelled', 'expired'].includes(selectedOrder.status) && (
+                  <div className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] p-2.5">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#7A5948] mb-1.5">
+                      Forma de pagamento (clique para corrigir se lançou errado):
+                    </p>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { id: 'dinheiro', label: 'Dinheiro' },
+                        { id: 'pix', label: 'Pix' },
+                        { id: 'debito', label: 'Débito' },
+                        { id: 'credito', label: 'Crédito' },
+                      ].map((pm) => {
+                        const isCur = selectedOrder.payment_method === pm.id;
+                        return (
+                          <button
+                            key={pm.id}
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => handleChangeOrderPayment(selectedOrder, pm.id)}
+                            className={`py-1.5 rounded-lg text-xs font-extrabold border transition cursor-pointer ${
+                              isCur
+                                ? 'bg-[#9B2B1B] text-white border-[#9B2B1B]'
+                                : 'bg-white text-[#5C3D2E] border-[#DFCBB4] hover:border-[#9B2B1B]'
+                            }`}
+                          >
+                            {pm.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Itens separados em COZINHA e BALCÃO */}

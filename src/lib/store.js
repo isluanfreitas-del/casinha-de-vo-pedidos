@@ -548,6 +548,98 @@ export async function updateOrderStatus(orderId, nextStatus, eventLabel) {
   return data;
 }
 
+const PAYMENT_NAMES = {
+  pix: 'PIX',
+  dinheiro: 'DINHEIRO',
+  debito: 'DÉBITO',
+  credito: 'CRÉDITO',
+};
+
+export async function updateOrderPaymentMethod(orderId, newMethod) {
+  if (!PAYMENT_NAMES[newMethod]) throw new Error('Forma de pagamento inválida.');
+  const nowIso = new Date().toISOString();
+
+  if (!isSupabaseConfigured) {
+    const db = loadDemoDb();
+    const order = db.orders.find((o) => o.id === orderId);
+    if (!order) throw new Error('Pedido não encontrado.');
+    if (order.payment_method === newMethod) return order;
+    const oldLabel = PAYMENT_NAMES[order.payment_method] || order.payment_method;
+    order.payment_method = newMethod;
+    order.updated_at = nowIso;
+    order.events = [
+      ...(order.events || []),
+      {
+        at: nowIso,
+        type: 'payment_changed',
+        label: `Pagamento corrigido de ${oldLabel} para ${PAYMENT_NAMES[newMethod]} pelo caixa`,
+      },
+    ];
+    saveDemoDb(db);
+    return order;
+  }
+
+  const { data: current, error: fetchErr } = await supabase
+    .from('orders')
+    .select('payment_method, events')
+    .eq('id', orderId)
+    .single();
+  if (fetchErr) throw fetchErr;
+  if (current?.payment_method === newMethod) return current;
+
+  const oldLabel = PAYMENT_NAMES[current?.payment_method] || current?.payment_method || '?';
+  const events = [
+    ...(current?.events || []),
+    {
+      at: nowIso,
+      type: 'payment_changed',
+      label: `Pagamento corrigido de ${oldLabel} para ${PAYMENT_NAMES[newMethod]} pelo caixa`,
+    },
+  ];
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ payment_method: newMethod, events, updated_at: nowIso })
+    .eq('id', orderId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+// Sessão de Abertura/Fechamento do Caixa do Dia (estilo Consumer)
+const CASH_SESSION_PREFIX = 'casinha_de_vo_cash_session_';
+
+export function getTodayCashSession() {
+  const { dateStr } = getBahiaParts();
+  const key = `${CASH_SESSION_PREFIX}${dateStr}`;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return {
+    date: dateStr,
+    isOpen: false,
+    openingCash: 0,
+    openingNote: '',
+    openedAt: null,
+    closedAt: null,
+  };
+}
+
+export function saveTodayCashSession(patch) {
+  const current = getTodayCashSession();
+  const next = { ...current, ...patch, date: getBahiaParts().dateStr };
+  try {
+    localStorage.setItem(`${CASH_SESSION_PREFIX}${next.date}`, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
 export async function incrementPrintCount(orderId) {
   const nowIso = new Date().toISOString();
   if (!isSupabaseConfigured) {

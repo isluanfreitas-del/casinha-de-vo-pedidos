@@ -9,32 +9,49 @@ import {
   Settings,
   TrendingUp,
   Wallet,
+  ArrowLeftRight,
 } from 'lucide-react';
-import { resetDailyCounter, updateStoreSettings } from '../lib/store';
-import { formatBRL, getBahiaParts } from '../lib/format';
+import {
+  resetDailyCounter,
+  saveTodayCashSession,
+  updateOrderPaymentMethod,
+  updateStoreSettings,
+} from '../lib/store';
+import { formatBRL, formatOrderNumber, formatTimeBR, getBahiaParts } from '../lib/format';
 
-const DRAWER_KEY_PREFIX = 'casinha_de_vo_drawer_';
+const PAYMENT_PILLS = [
+  { id: 'dinheiro', label: 'Dinheiro', active: 'bg-amber-600 text-white border-amber-600' },
+  { id: 'pix', label: 'Pix', active: 'bg-emerald-600 text-white border-emerald-600' },
+  { id: 'debito', label: 'Débito', active: 'bg-sky-600 text-white border-sky-600' },
+  { id: 'credito', label: 'Crédito', active: 'bg-indigo-600 text-white border-indigo-600' },
+];
 
 export default function CashClosingTab({
   orders,
   settings,
+  cashSession,
+  onCashSessionChange,
   onRefresh,
   onTestPrint,
   onPrintClosing,
 }) {
-  const todayKey = `${DRAWER_KEY_PREFIX}${getBahiaParts().dateStr}`;
   const [form, setForm] = useState(() => ({ ...settings }));
-  const [openingCashInput, setOpeningCashInput] = useState(() => {
-    try {
-      return localStorage.getItem(`${todayKey}_open`) || '0';
-    } catch {
-      return '0';
-    }
-  });
+  const [openingCashInput, setOpeningCashInput] = useState(() =>
+    String(cashSession?.openingCash ?? 0)
+  );
   const [countedCashInput, setCountedCashInput] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('all');
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
+
+  // Sincroniza quando o saldo inicial for alterado pelo modal Abrir/Fechar Caixa
+  React.useEffect(() => {
+    if (cashSession?.openingCash !== undefined) {
+      setOpeningCashInput(String(cashSession.openingCash));
+    }
+  }, [cashSession?.openingCash]);
 
   const openingCash = Math.max(0, Number(String(openingCashInput).replace(',', '.')) || 0);
   const countedCash =
@@ -103,10 +120,28 @@ export default function CashClosingTab({
 
   function handleOpeningCashChange(val) {
     setOpeningCashInput(val);
+    const num = Math.max(0, Number(String(val).replace(',', '.')) || 0);
+    const updated = saveTodayCashSession({ openingCash: num });
+    onCashSessionChange?.(updated);
+  }
+
+  const confirmedOrdersList = useMemo(() => {
+    return orders
+      .filter((o) => ['preparing', 'ready', 'delivered'].includes(o.status))
+      .filter((o) => paymentFilter === 'all' || o.payment_method === paymentFilter)
+      .sort((a, b) => b.order_number - a.order_number);
+  }, [orders, paymentFilter]);
+
+  async function handleFixPayment(order, newMethod) {
+    if (order.payment_method === newMethod || updatingOrderId) return;
+    setUpdatingOrderId(order.id);
     try {
-      localStorage.setItem(`${todayKey}_open`, val);
-    } catch {
-      // ignore
+      await updateOrderPaymentMethod(order.id, newMethod);
+      await onRefresh();
+    } catch (err) {
+      alert(err.message || 'Erro ao alterar forma de pagamento.');
+    } finally {
+      setUpdatingOrderId(null);
     }
   }
 
@@ -364,6 +399,99 @@ export default function CashClosingTab({
               </p>
             </div>
           </div>
+        </div>
+
+        {/* CONFERÊNCIA E CORREÇÃO DE PAGAMENTOS ANTES DE FECHAR (IGUAL CONSUMER) */}
+        <div className="rounded-2xl bg-[#FFFBF5] border border-[#EBDCCB] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-extrabold text-[#3A2218] flex items-center gap-1.5">
+                <ArrowLeftRight className="w-4 h-4 text-[#9B2B1B]" />
+                <span>Lançamentos de Hoje — Corrigir Pagamento (Débito / Crédito / Pix / Dinheiro)</span>
+              </h4>
+              <p className="text-xs text-[#7A5948]">
+                Lançou algum pedido na forma errada? Clique na opção correta abaixo — os totais do
+                fechamento recalculam na hora.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {[
+                { id: 'all', label: `Todos (${stats.confirmedCount})` },
+                { id: 'dinheiro', label: `Dinheiro (${stats.countsByPayment.dinheiro})` },
+                { id: 'pix', label: `Pix (${stats.countsByPayment.pix})` },
+                { id: 'debito', label: `Débito (${stats.countsByPayment.debito})` },
+                { id: 'credito', label: `Crédito (${stats.countsByPayment.credito})` },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPaymentFilter(f.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    paymentFilter === f.id
+                      ? 'bg-[#9B2B1B] text-white'
+                      : 'bg-white border border-[#E5D3BE] text-[#5C3D2E]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {confirmedOrdersList.length === 0 ? (
+            <p className="text-xs text-[#9C8272] py-4 text-center">
+              Nenhuma venda confirmada neste filtro hoje.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#EFE2D2] max-h-80 overflow-y-auto bg-white rounded-xl border border-[#EBDCCB]">
+              {confirmedOrdersList.map((o) => {
+                const isUpdating = updatingOrderId === o.id;
+                return (
+                  <div
+                    key={o.id}
+                    className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-[190px]">
+                      <span className="font-mono font-extrabold text-sm text-[#9B2B1B]">
+                        {formatOrderNumber(o.order_number)}
+                      </span>
+                      <div>
+                        <p className="font-bold text-[#3A2218] leading-tight">
+                          {o.customer_name}
+                        </p>
+                        <p className="text-[11px] text-[#7A5948]">
+                          {o.origin === 'balcao' ? '🏪 Balcão' : '📱 Online'} •{' '}
+                          {formatTimeBR(o.created_at)} •{' '}
+                          <strong className="text-[#3A2218]">{formatBRL(o.total)}</strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {PAYMENT_PILLS.map((pill) => {
+                        const selected = o.payment_method === pill.id;
+                        return (
+                          <button
+                            key={pill.id}
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() => handleFixPayment(o, pill.id)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition cursor-pointer disabled:opacity-50 ${
+                              selected
+                                ? pill.active
+                                : 'bg-[#FFFBF5] text-[#5C3D2E] border-[#E5D3BE] hover:border-[#9B2B1B]'
+                            }`}
+                          >
+                            {pill.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Ranking de produtos */}
