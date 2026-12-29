@@ -61,6 +61,8 @@ export default function CashRegisterModal({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     setOpeningInput(
       session?.openingCash !== undefined
         ? Number(session.openingCash).toFixed(2)
@@ -69,6 +71,9 @@ export default function CashRegisterModal({
     setNoteInput(session?.openingNote || '');
     setAlsoOpenOnline(true);
     setShowNewMov(false);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open, session?.isOpen, session?.openingCash, session?.openingNote]);
 
   const movements = session?.movements || [];
@@ -195,7 +200,7 @@ export default function CashRegisterModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-hidden overscroll-none">
       <div className="bg-white w-full max-w-5xl max-h-[94vh] rounded-3xl shadow-2xl border border-[#E5D3BE] flex flex-col overflow-hidden animate-fade-up">
         {/* Barra superior estilo Consumer */}
         <div className="px-5 py-3.5 bg-[#3A2218] text-[#FFF8EF] flex items-center justify-between shrink-0">

@@ -464,8 +464,8 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
       {/* Modal Criar / Editar Produto */}
       {editing && (
-        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-[#EBDCCB]">
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto overscroll-contain shadow-2xl border border-[#EBDCCB]">
             <div className="px-5 py-4 bg-[#FBF3E7] border-b border-[#EBDCCB] flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-[#3A2218]">
                 {editing.id

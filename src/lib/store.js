@@ -607,6 +607,68 @@ export async function updateOrderPaymentMethod(orderId, newMethod) {
   return data;
 }
 
+export async function applyOrderAdjustment(orderId, { discount = 0, fee = 0, note = '' }) {
+  const disc = Math.max(0, Number(discount) || 0);
+  const extraFee = Math.max(0, Number(fee) || 0);
+  if (disc === 0 && extraFee === 0) return null;
+  const nowIso = new Date().toISOString();
+
+  if (!isSupabaseConfigured) {
+    const db = loadDemoDb();
+    const order = db.orders.find((o) => o.id === orderId);
+    if (!order) return null;
+    const nextTotal = Math.max(0, Number(order.total) - disc + extraFee);
+    order.discount_total = (Number(order.discount_total) || 0) + disc;
+    order.total = nextTotal;
+    if (note) order.notes = order.notes ? `${order.notes} | ${note}` : note;
+    order.updated_at = nowIso;
+    order.events = [
+      ...(order.events || []),
+      {
+        at: nowIso,
+        type: 'adjustment',
+        label: `Ajuste no PDV: desconto R$ ${disc.toFixed(2)} / taxa R$ ${extraFee.toFixed(2)}`,
+      },
+    ];
+    saveDemoDb(db);
+    return order;
+  }
+
+  const { data: cur, error: fetchErr } = await supabase
+    .from('orders')
+    .select('total, discount_total, notes, events')
+    .eq('id', orderId)
+    .single();
+  if (fetchErr || !cur) return null;
+
+  const nextTotal = Math.max(0, Number(cur.total) - disc + extraFee);
+  const nextDiscount = (Number(cur.discount_total) || 0) + disc;
+  const nextNotes = note ? (cur.notes ? `${cur.notes} | ${note}` : note) : cur.notes;
+  const events = [
+    ...(cur.events || []),
+    {
+      at: nowIso,
+      type: 'adjustment',
+      label: `Ajuste no PDV: desconto R$ ${disc.toFixed(2)} / taxa R$ ${extraFee.toFixed(2)}`,
+    },
+  ];
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({
+      total: nextTotal,
+      discount_total: nextDiscount,
+      notes: nextNotes,
+      events,
+      updated_at: nowIso,
+    })
+    .eq('id', orderId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 // Sessão de Abertura/Fechamento do Caixa do Dia (estilo Consumer)
 const CASH_SESSION_PREFIX = 'casinha_de_vo_cash_session_';
 
@@ -700,7 +762,8 @@ const DEFAULT_CODES_BY_NAME = [
   { match: 'coca cola zero', code: '11z' },
   { match: 'coca-cola (lata)', code: '11' },
   { match: 'coca cola (lata)', code: '11' },
-  { match: 'fanta laranja', code: '12' },
+  { match: 'fanta laranja zero', code: '12z' },
+  { match: 'fanta laranja (lata)', code: '12' },
   { match: 'guaraná antarctica', code: '13' },
   { match: 'guarana antarctica', code: '13' },
   { match: 'café preto p', code: '22' },

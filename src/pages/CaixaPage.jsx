@@ -266,6 +266,16 @@ export default function CaixaPage() {
     [orders, selectedOrderId]
   );
 
+  // Trava scroll do fundo quando o modal de detalhes do pedido está aberto
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [Boolean(selectedOrder)]);
+
   const triggerPrint = useCallback(async (order, isReprint = false) => {
     setPrintJob({ order, isReprint });
     try {
@@ -1372,8 +1382,8 @@ export default function CaixaPage() {
 
       {/* Modal de Conferência / Detalhes do Pedido */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-[#EBDCCB] animate-fade-up">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto overscroll-contain shadow-2xl border border-[#EBDCCB] animate-fade-up">
             {/* Cabeçalho do Modal */}
             <div className="px-5 py-4 bg-[#FBF3E7] border-b border-[#EBDCCB] flex items-center justify-between">
               <div className="flex items-center gap-3">

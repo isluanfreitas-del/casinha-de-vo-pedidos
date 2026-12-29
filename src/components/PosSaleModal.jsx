@@ -13,15 +13,21 @@ import {
   ArrowLeft,
   LayoutGrid,
   Check,
+  Percent,
 } from 'lucide-react';
-import { createOrderAtomic, getProductCode, getProductCodesMap } from '../lib/store';
+import {
+  applyOrderAdjustment,
+  createOrderAtomic,
+  getProductCode,
+  getProductCodesMap,
+} from '../lib/store';
 import { formatBRL, formatTimeBR, getPromoStatus } from '../lib/format';
 
 const PAYMENT_OPTIONS = [
-  { id: 'dinheiro', label: 'Dinheiro' },
-  { id: 'pix', label: 'Pix' },
-  { id: 'debito', label: 'Débito' },
-  { id: 'credito', label: 'Crédito' },
+  { id: 'dinheiro', key: 'A', label: 'A - Dinheiro' },
+  { id: 'pix', key: 'P', label: 'P - Pix' },
+  { id: 'credito', key: 'C', label: 'C - Crédito' },
+  { id: 'debito', key: 'B', label: 'B - Débito' },
 ];
 
 export default function PosSaleModal({
@@ -44,6 +50,10 @@ export default function PosSaleModal({
   const [showCustomerInput, setShowCustomerInput] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('dinheiro');
   const [cashReceived, setCashReceived] = useState('');
+  const [showDiscountModal, setShowDiscountModal] = useState(false);
+  const [discountReais, setDiscountReais] = useState('');
+  const [discountPercent, setDiscountPercent] = useState('');
+  const [extraFeeReais, setExtraFeeReais] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -55,15 +65,26 @@ export default function PosSaleModal({
   const cashInputRef = useRef(null);
 
   useEffect(() => {
-    if (open) {
-      setCodesMap(getProductCodesMap());
-      setViewMode('consumer');
-      setCodeQuery('');
-      setQuickQty(1);
-      setQuickFlavor('');
-      setError('');
-      setTimeout(() => codeInputRef.current?.focus(), 60);
-    }
+    if (!open) return;
+    // Trava o scroll da página de trás enquanto o modal PDV estiver aberto
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    setCodesMap(getProductCodesMap());
+    setViewMode('consumer');
+    setCodeQuery('');
+    setQuickQty(1);
+    setQuickFlavor('');
+    setShowDiscountModal(false);
+    setDiscountReais('');
+    setDiscountPercent('');
+    setExtraFeeReais('');
+    setError('');
+    setTimeout(() => codeInputRef.current?.focus(), 60);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open]);
 
   const promo = useMemo(() => getPromoStatus(settings), [settings, open]);
@@ -127,9 +148,26 @@ export default function PosSaleModal({
     [cart, prodMap, promo.active, codesMap]
   );
 
-  const total = useMemo(
+  const itemsSubtotal = useMemo(
     () => cartItems.reduce((s, i) => s + i.lineTotal, 0),
     [cartItems]
+  );
+
+  const appliedDiscount = useMemo(() => {
+    const r = Math.max(0, Number(String(discountReais).replace(',', '.')) || 0);
+    const p = Math.max(0, Number(String(discountPercent).replace(',', '.')) || 0);
+    const byPct = p > 0 ? (itemsSubtotal * p) / 100 : 0;
+    return Math.min(itemsSubtotal, r + byPct);
+  }, [discountReais, discountPercent, itemsSubtotal]);
+
+  const appliedFee = useMemo(
+    () => Math.max(0, Number(String(extraFeeReais).replace(',', '.')) || 0),
+    [extraFeeReais]
+  );
+
+  const total = useMemo(
+    () => Math.max(0, itemsSubtotal - appliedDiscount + appliedFee),
+    [itemsSubtotal, appliedDiscount, appliedFee]
   );
 
   // Busca inteligente por código personalizado (ex: "3", "11z", "22") OU nome do produto
@@ -253,7 +291,7 @@ export default function PosSaleModal({
         finalNotes = finalNotes ? `${finalNotes} — ${cashTag}` : cashTag;
       }
 
-      const order = await createOrderAtomic({
+      let order = await createOrderAtomic({
         idempotencyKey: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         customerName: customerName.trim() || 'Cliente Balcão',
         customerWhatsapp: '',
@@ -266,10 +304,27 @@ export default function PosSaleModal({
           qty: i.qty,
         })),
       });
+
+      if (appliedDiscount > 0 || appliedFee > 0) {
+        const adjParts = [];
+        if (appliedDiscount > 0) adjParts.push(`Desconto: -${formatBRL(appliedDiscount)}`);
+        if (appliedFee > 0) adjParts.push(`Taxa: +${formatBRL(appliedFee)}`);
+        const adjusted = await applyOrderAdjustment(order.id, {
+          discount: appliedDiscount,
+          fee: appliedFee,
+          note: adjParts.join(' • '),
+        });
+        if (adjusted) order = adjusted;
+      }
+
       setCart({});
       setCustomerName('');
       setShowCustomerInput(false);
       setCashReceived('');
+      setDiscountReais('');
+      setDiscountPercent('');
+      setExtraFeeReais('');
+      setShowDiscountModal(false);
       setNotes('');
       setCodeQuery('');
       onClose();
@@ -283,13 +338,20 @@ export default function PosSaleModal({
 
   handleFinishRef.current = handleFinish;
 
-  // Atalhos padrão Consumer dentro do PDV
+  // Atalhos padrão Consumer dentro do PDV (incluindo A/P/C/B e F10 na tela de pagamento!)
   useEffect(() => {
     if (!open) return;
     function onKey(e) {
+      const tag = e.target?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        if (showDiscountModal) {
+          setShowDiscountModal(false);
+          return;
+        }
         if (codeQuery) {
           setCodeQuery('');
           return;
@@ -300,7 +362,43 @@ export default function PosSaleModal({
           return;
         }
         onClose();
-      } else if (e.key === 'F3') {
+        return;
+      }
+
+      if (e.key === 'F10' && cartItems.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowDiscountModal((v) => !v);
+        return;
+      }
+
+      // Na tela de pagamento: atalhos de letra igual Consumer (A=Dinheiro, P=Pix, C=Crédito, B=Débito)
+      if (viewMode === 'payment' && !typing && !showDiscountModal) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'a') {
+          e.preventDefault();
+          setPaymentMethod('dinheiro');
+          setTimeout(() => cashInputRef.current?.focus(), 40);
+          return;
+        }
+        if (lower === 'p') {
+          e.preventDefault();
+          setPaymentMethod('pix');
+          return;
+        }
+        if (lower === 'c') {
+          e.preventDefault();
+          setPaymentMethod('credito');
+          return;
+        }
+        if (lower === 'b') {
+          e.preventDefault();
+          setPaymentMethod('debito');
+          return;
+        }
+      }
+
+      if (e.key === 'F3') {
         e.preventDefault();
         e.stopPropagation();
         setViewMode((v) => (v === 'browse' ? 'consumer' : 'browse'));
@@ -335,7 +433,7 @@ export default function PosSaleModal({
     }
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose, codeQuery, viewMode, cartItems.length]);
+  }, [open, onClose, codeQuery, viewMode, cartItems.length, showDiscountModal]);
 
   if (!open) return null;
 
@@ -349,8 +447,8 @@ export default function PosSaleModal({
   });
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white w-full max-w-4xl h-[90vh] max-h-[760px] rounded-2xl shadow-2xl border border-[#D8C5B0] flex flex-col overflow-hidden animate-fade-up">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overflow-hidden overscroll-none">
+      <div className="bg-white w-full max-w-4xl h-[92vh] max-h-[760px] rounded-2xl shadow-2xl border border-[#D8C5B0] flex flex-col overflow-hidden animate-fade-up">
         {/* Barra de título estilo Consumer ("Pedido no Caixa") */}
         <div className="px-4 py-2.5 bg-[#2B2B2B] text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 text-sm font-bold">
@@ -581,10 +679,10 @@ export default function PosSaleModal({
           </div>
         </div>
 
-        {/* CORPO PRINCIPAL */}
-        <div className="flex-1 overflow-hidden grid grid-cols-1 md:grid-cols-12">
-          {/* Coluna Esquerda (estilo Consumer: horário, cliente, observação, Cancelar ESC) */}
-          <aside className="md:col-span-4 lg:col-span-3 bg-[#F4F4F4] border-b md:border-b-0 md:border-r border-stone-200 p-4 flex flex-col justify-between gap-4">
+        {/* CORPO PRINCIPAL (min-h-0 impede que o rodapé seja empurrado para fora da tela!) */}
+        <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 md:grid-cols-12">
+          {/* Coluna Esquerda (scroll interno independente + overscroll-contain) */}
+          <aside className="md:col-span-4 lg:col-span-3 min-h-0 overflow-y-auto overscroll-contain bg-[#F4F4F4] border-b md:border-b-0 md:border-r border-stone-200 p-4 flex flex-col justify-between gap-3">
             <div className="space-y-3">
               <div className="text-xs text-stone-600 space-y-1">
                 <p className="flex items-center gap-1.5">
@@ -675,11 +773,11 @@ export default function PosSaleModal({
             </button>
           </aside>
 
-          {/* Área Direita (Comanda Consumer | Grade Visual + Produtos | Tela Pagamento & Troco) */}
-          <div className="md:col-span-8 lg:col-span-9 flex flex-col overflow-hidden bg-white">
+          {/* Área Direita (min-h-0 garante scroll interno sem cortar o rodapé) */}
+          <div className="md:col-span-8 lg:col-span-9 min-h-0 flex flex-col overflow-hidden bg-white">
             {/* MODO 1: COMANDA LIMPA DO CONSUMER */}
             {viewMode === 'consumer' && (
-              <div className="flex-1 overflow-y-auto p-4">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4">
                 {cartItems.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center text-stone-400 py-10 space-y-2">
                     <p className="text-sm font-bold text-stone-500">Nenhum item lançado.</p>
@@ -763,8 +861,8 @@ export default function PosSaleModal({
 
             {/* MODO 2: GRADE VISUAL DE PRODUTOS (AO CLICAR EM "+ PRODUTOS / F3") */}
             {viewMode === 'browse' && (
-              <div className="flex-1 flex flex-col overflow-hidden">
-                <div className="p-3 border-b border-stone-200 flex gap-1.5 overflow-x-auto no-scrollbar bg-[#FBF3E7]">
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="p-3 border-b border-stone-200 flex gap-1.5 overflow-x-auto no-scrollbar bg-[#FBF3E7] shrink-0">
                   {categories.map((cat) => (
                     <button
                       key={cat}
@@ -781,7 +879,7 @@ export default function PosSaleModal({
                   ))}
                 </div>
 
-                <div className="flex-1 p-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2.5 content-start">
+                <div className="flex-1 min-h-0 p-3 overflow-y-auto overscroll-contain grid grid-cols-2 sm:grid-cols-3 gap-2.5 content-start">
                   {filteredBrowse.map((p) => {
                     const stock = getStock(p);
                     const disabled = stock <= 0 || !canAdd(p, 1);
@@ -836,24 +934,57 @@ export default function PosSaleModal({
 
             {/* MODO 3: TELA DE PAGAMENTO & TROCO (AO CLICAR EM PAGAMENTO OU APERTAR F5) */}
             {viewMode === 'payment' && (
-              <div className="flex-1 overflow-y-auto p-5 space-y-5">
-                <div className="flex items-center justify-between">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-display text-lg font-bold text-stone-900">
                       Pagamento do Pedido
                     </h3>
                     <p className="text-xs text-stone-500">
-                      Escolha a forma (F4 alterna) e finalize com F6 (Imprimir) ou F7 (Sem imprimir)
+                      Teclas: <strong>A</strong> Dinheiro • <strong>P</strong> Pix •{' '}
+                      <strong>C</strong> Crédito • <strong>B</strong> Débito •{' '}
+                      <strong>F10</strong> Desconto/Taxa
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('consumer')}
-                    className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 cursor-pointer"
-                  >
-                    ← Voltar aos itens
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowDiscountModal(true)}
+                      className="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-300 text-xs font-extrabold text-sky-900 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Percent className="w-3.5 h-3.5" />
+                      <span>Taxas e Descontos (F10)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('consumer')}
+                      className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 cursor-pointer"
+                    >
+                      ← Voltar
+                    </button>
+                  </div>
                 </div>
+
+                {(appliedDiscount > 0 || appliedFee > 0) && (
+                  <div className="rounded-xl bg-sky-50 border border-sky-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-sky-950">
+                    <span>
+                      Subtotal: {formatBRL(itemsSubtotal)}
+                      {appliedDiscount > 0 && ` • Desconto: -${formatBRL(appliedDiscount)}`}
+                      {appliedFee > 0 && ` • Taxa: +${formatBRL(appliedFee)}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiscountReais('');
+                        setDiscountPercent('');
+                        setExtraFeeReais('');
+                      }}
+                      className="text-red-600 underline cursor-pointer"
+                    >
+                      Remover ajuste
+                    </button>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {PAYMENT_OPTIONS.map((opt) => (
@@ -1038,6 +1169,102 @@ export default function PosSaleModal({
           </div>
         </div>
       </div>
+
+      {/* Submodal Taxas e Descontos (F10 — igual Consumer Foto 3!) */}
+      {showDiscountModal && (
+        <div className="fixed inset-0 z-60 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-stone-300 overflow-hidden animate-fade-up">
+            <div className="px-4 py-3 bg-[#2B2B2B] text-white flex items-center justify-between">
+              <span className="font-bold text-sm">Taxas e Descontos (F10)</span>
+              <button
+                type="button"
+                onClick={() => setShowDiscountModal(false)}
+                className="p-1 rounded hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-4 text-xs">
+              <p className="text-stone-600">
+                Desconto aplicado sobre <strong>{formatBRL(itemsSubtotal)}</strong>
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Desconto (R$):</label>
+                  <input
+                    type="number"
+                    step="0.50"
+                    min="0"
+                    autoFocus
+                    value={discountReais}
+                    onChange={(e) => setDiscountReais(e.target.value)}
+                    placeholder="0,00"
+                    className="w-full px-3 py-2 rounded-lg border border-stone-300 text-right font-mono font-bold text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Aplicar %:</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="100"
+                    value={discountPercent}
+                    onChange={(e) => setDiscountPercent(e.target.value)}
+                    placeholder="0%"
+                    className="w-full px-3 py-2 rounded-lg border border-stone-300 text-right font-mono font-bold text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  Taxa / Acréscimo adicional (R$):
+                </label>
+                <input
+                  type="number"
+                  step="0.50"
+                  min="0"
+                  value={extraFeeReais}
+                  onChange={(e) => setExtraFeeReais(e.target.value)}
+                  placeholder="0,00"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 text-right font-mono font-bold text-sm"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-stone-200 text-center">
+                <p className="text-xs font-extrabold text-sky-700 uppercase">
+                  Total da conta (corrigido):{' '}
+                  <span className="text-base font-mono">{formatBRL(total)}</span>
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDiscountReais('');
+                    setDiscountPercent('');
+                    setExtraFeeReais('');
+                    setShowDiscountModal(false);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold text-stone-700 cursor-pointer"
+                >
+                  Limpar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDiscountModal(false)}
+                  className="px-5 py-2 rounded-lg bg-[#1E8E4E] hover:bg-[#17743F] text-white font-extrabold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Salvar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Submodal rápido de sabor (no modo grade + Produtos) */}
       {flavorPickProd && (
