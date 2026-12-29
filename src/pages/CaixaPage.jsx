@@ -353,7 +353,7 @@ export default function CaixaPage() {
     [actionBusy, loadAll]
   );
 
-  // Atalhos de teclado estilo Consumer (F2, F3, F4, F5, F6, F7, F8, F9, Esc)
+  // Atalhos de teclado padrão Consumer (F5 PDV, F6 Imprimir, F7 Confirmar s/ imprimir, F3 Estoque, F4 WhatsApp, F2 Fechamento)
   useEffect(() => {
     if (!unlocked || posOpen) return;
     function onKeyDown(e) {
@@ -365,11 +365,20 @@ export default function CaixaPage() {
         setPosOpen(false);
         return;
       }
+
+      // Bloqueia F5 de recarregar a página e abre o PDV (Venda Balcão)
+      if (e.key === 'F5') {
+        e.preventDefault();
+        setPosOpen(true);
+        return;
+      }
+
       if (typing) return;
 
       if (e.key === 'F2') {
         e.preventDefault();
-        setPosOpen(true);
+        setFocusMode(false);
+        setActiveTab('fechamento');
       } else if (e.key === 'F3') {
         e.preventDefault();
         setFocusMode(false);
@@ -378,26 +387,18 @@ export default function CaixaPage() {
         e.preventDefault();
         const url = buildWhatsAppCustomerChatUrl(selectedOrder);
         if (url) window.open(url, '_blank', 'noopener,noreferrer');
-      } else if (e.key === 'F5') {
+      } else if (e.key === 'F6' && selectedOrder) {
         e.preventDefault();
-        setActiveTab('kanban');
-      } else if (e.key === 'F6') {
-        e.preventDefault();
-        setFocusMode(false);
-        setActiveTab('fechamento');
+        if (['awaiting_pix', 'pix_reported'].includes(selectedOrder.status)) {
+          handleConfirmAndPrint(selectedOrder, true);
+        } else {
+          triggerPrint(selectedOrder, true);
+        }
       } else if (e.key === 'F7' && selectedOrder) {
         e.preventDefault();
         if (['awaiting_pix', 'pix_reported'].includes(selectedOrder.status)) {
           handleConfirmAndPrint(selectedOrder, false);
         }
-      } else if (e.key === 'F8' && selectedOrder) {
-        e.preventDefault();
-        if (['awaiting_pix', 'pix_reported'].includes(selectedOrder.status)) {
-          handleConfirmAndPrint(selectedOrder, true);
-        }
-      } else if (e.key === 'F9' && selectedOrder) {
-        e.preventDefault();
-        triggerPrint(selectedOrder, true);
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -643,10 +644,10 @@ export default function CaixaPage() {
                 type="button"
                 onClick={() => setPosOpen(true)}
                 className="px-3.5 py-2 rounded-xl bg-[#F28C28] hover:bg-[#DF7C1D] text-[#2B150B] font-extrabold text-xs flex items-center gap-1.5 shadow cursor-pointer"
-                title="Atalho: F2"
+                title="Atalho: F5"
               >
                 <Store className="w-4 h-4" />
-                <span>+ Venda Balcão (F2)</span>
+                <span>+ Venda Balcão (F5)</span>
               </button>
 
               <button
@@ -1228,15 +1229,14 @@ export default function CaixaPage() {
           )}
         </main>
 
-        {/* Barra discreta de atalhos estilo Consumer */}
+        {/* Barra discreta de atalhos padrão Consumer */}
         <footer className="hidden md:flex items-center justify-center flex-wrap gap-x-4 gap-y-1 px-4 py-2 bg-[#EFE6DA] border-t border-[#E5D5C3] text-[11px] font-semibold text-[#5C3D2E]">
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F2</kbd> Venda Balcão</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F5</kbd> PDV Balcão</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F6</kbd> Imprimir Pedido</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F7</kbd> Confirmar s/ imprimir</span>
           <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F3</kbd> Estoque</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F5</kbd> Pedidos</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F6</kbd> Fechamento</span>
           <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F4</kbd> WhatsApp</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F7</kbd> Confirmar</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F8/F9</kbd> Imprimir</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F2</kbd> Fechamento</span>
           <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">Esc</kbd> Voltar</span>
         </footer>
       </div>
@@ -1416,7 +1416,7 @@ export default function CaixaPage() {
                       className="py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
-                      <span>Confirmar e Imprimir (F8)</span>
+                      <span>Confirmar e Imprimir (F6)</span>
                     </button>
                     <button
                       type="button"
@@ -1424,7 +1424,7 @@ export default function CaixaPage() {
                       onClick={() => handleConfirmAndPrint(selectedOrder, false)}
                       className="py-3.5 px-4 rounded-xl bg-[#3A2218] hover:bg-[#25130C] text-white font-bold text-xs cursor-pointer"
                     >
-                      Confirmar sem imprimir
+                      Confirmar sem imprimir (F7)
                     </button>
                   </div>
                 )}
@@ -1437,7 +1437,7 @@ export default function CaixaPage() {
                       className="py-3 rounded-xl bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#3A2218] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
-                      <span>Reimprimir (F9)</span>
+                      <span>Reimprimir (F6)</span>
                     </button>
                     <button
                       type="button"
@@ -1459,7 +1459,7 @@ export default function CaixaPage() {
                       className="py-3 rounded-xl bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#3A2218] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
-                      <span>Reimprimir (F9)</span>
+                      <span>Reimprimir (F6)</span>
                     </button>
                     <button
                       type="button"
@@ -1480,7 +1480,7 @@ export default function CaixaPage() {
                     className="w-full py-2.5 rounded-xl bg-[#FBF3E7] text-[#3A2218] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Printer className="w-4 h-4" />
-                    <span>Reimprimir comanda (F9)</span>
+                    <span>Reimprimir comanda (F6)</span>
                   </button>
                 )}
 

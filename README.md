@@ -54,10 +54,12 @@ Cardápio digital + controle de estoque atômico em tempo real + Pix Copia e Col
 
 ---
 
-## Atalhos de Teclado no `/caixa`
+## Atalhos de Teclado no `/caixa` (padrão Consumer)
 
-- `F2` — Nova Venda Presencial (Balcão)
-- `F4` — Abrir WhatsApp do pedido selecionado
-- `F8` — Confirmar pagamento e imprimir comanda
-- `F9` — Reimprimir comanda
-- `Esc` — Fechar janela aberta
+- `F5` — Abrir PDV / Venda Balcão (e dentro do PDV: ir para Dinheiro / Troco)
+- `F6` — Confirmar e Imprimir / Finalizar e Imprimir / Reimprimir pedido aberto
+- `F7` — Confirmar / Salvar venda sem imprimir
+- `F3` — Abrir Cardápio & Estoque (dentro do PDV: buscar produto)
+- `F4` — Abrir WhatsApp do pedido selecionado (dentro do PDV: alternar pagamento)
+- `F2` — Abrir Fechamento de Caixa
+- `Esc` — Fechar janela aberta / Voltar

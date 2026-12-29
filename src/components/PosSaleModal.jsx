@@ -149,14 +149,25 @@ export default function PosSaleModal({
 
   handleFinishRef.current = handleFinish;
 
-  // Atalhos estilo Consumer dentro do PDV (F3 busca, F5 dinheiro/troco, F6 alterna pagamento, F7 finalizar, F9 finalizar e imprimir)
+  // Atalhos padrão Consumer dentro do PDV (F3 busca, F4 alterna pagamento, F5 dinheiro/troco, F6 finalizar e imprimir, F7 salvar s/ imprimir, Esc fechar)
   useEffect(() => {
     if (!open) return;
     function onKey(e) {
-      if (e.key === 'F3') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === 'F3') {
         e.preventDefault();
         e.stopPropagation();
         searchInputRef.current?.focus();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPaymentMethod((cur) => {
+          const idx = PAYMENT_OPTIONS.findIndex((o) => o.id === cur);
+          return PAYMENT_OPTIONS[(idx + 1) % PAYMENT_OPTIONS.length].id;
+        });
       } else if (e.key === 'F5') {
         e.preventDefault();
         e.stopPropagation();
@@ -165,23 +176,16 @@ export default function PosSaleModal({
       } else if (e.key === 'F6') {
         e.preventDefault();
         e.stopPropagation();
-        setPaymentMethod((cur) => {
-          const idx = PAYMENT_OPTIONS.findIndex((o) => o.id === cur);
-          return PAYMENT_OPTIONS[(idx + 1) % PAYMENT_OPTIONS.length].id;
-        });
+        handleFinishRef.current?.(true);
       } else if (e.key === 'F7') {
         e.preventDefault();
         e.stopPropagation();
         handleFinishRef.current?.(false);
-      } else if (e.key === 'F9') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleFinishRef.current?.(true);
       }
     }
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open]);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -236,9 +240,9 @@ export default function PosSaleModal({
                 PDV — Venda Presencial (Balcão)
               </h2>
               <p className="text-[11px] text-[#FCE4C4]/80">
-                Atalhos: <strong>F3</strong> Buscar • <strong>F5</strong> Dinheiro/Troco •{' '}
-                <strong>F6</strong> Trocar Pagamento • <strong>F7</strong> Salvar •{' '}
-                <strong>F9</strong> Imprimir
+                Atalhos: <strong>F3</strong> Buscar • <strong>F4</strong> Trocar Pagamento •{' '}
+                <strong>F5</strong> Dinheiro/Troco • <strong>F6</strong> Imprimir •{' '}
+                <strong>F7</strong> Salvar s/ imprimir
               </p>
             </div>
           </div>
@@ -347,7 +351,7 @@ export default function PosSaleModal({
 
               <div>
                 <label className="block text-xs font-bold text-[#5C3D2E] mb-1">
-                  Forma de pagamento (F5 Dinheiro • F6 Alternar)
+                  Forma de pagamento (F5 Dinheiro • F4 Alternar)
                 </label>
                 <div className="grid grid-cols-4 gap-1.5">
                   {PAYMENT_OPTIONS.map((opt) => (
@@ -527,7 +531,7 @@ export default function PosSaleModal({
                   className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>{submitting ? 'Salvando...' : 'Finalizar e Imprimir (F9)'}</span>
+                  <span>{submitting ? 'Salvando...' : 'Finalizar e Imprimir (F6)'}</span>
                 </button>
                 <button
                   type="button"
