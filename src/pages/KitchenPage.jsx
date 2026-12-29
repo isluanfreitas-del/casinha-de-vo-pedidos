@@ -22,6 +22,33 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { formatElapsed, formatOrderNumber, formatTimeBR } from '../lib/format';
 import { playPixReportedSound, unlockAudio } from '../lib/sound';
 
+const CATEGORY_ORDER = ['Pastéis', 'Beijus', 'Salgados', 'Cafés', 'Doces', 'Bebidas'];
+
+function shortenVariantLabel(name = '', category = '', flavor = '') {
+  let clean = String(name).trim();
+  const catLower = String(category).toLowerCase();
+
+  if (catLower.includes('past')) {
+    clean = clean.replace(/^past[eé]is?\s+(de\s+|com\s+)?/i, '');
+  } else if (catLower.includes('beiju')) {
+    clean = clean.replace(/^beijus?\s+(de\s+|com\s+)?/i, '');
+  } else if (catLower.includes('caf')) {
+    clean = clean.replace(/^caf[eé]s?\s+/i, '');
+    clean = clean.replace(/\s*\(\d+\s*ml\)/i, '');
+  } else if (catLower.includes('bebida')) {
+    clean = clean.replace(/\s*\((lata|300\s*ml|350\s*ml)\)/i, '');
+  }
+
+  clean = clean.trim();
+  if (!clean) clean = String(name).trim();
+  // Capitaliza primeira letra
+  clean = clean.charAt(0).toUpperCase() + clean.slice(1);
+  if (flavor) {
+    return `${clean} (${flavor})`;
+  }
+  return clean;
+}
+
 export default function KitchenPage() {
   const [settings, setSettings] = useState(null);
   const [orders, setOrders] = useState([]);
@@ -29,6 +56,7 @@ export default function KitchenPage() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [summaryFilter, setSummaryFilter] = useState('all'); // all | cozinha | balcao
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wakeLocked, setWakeLocked] = useState(false);
@@ -137,19 +165,62 @@ export default function KitchenPage() {
     [orders]
   );
 
-  // Soma consolidada de tudo que precisa ser preparado agora na cozinha
-  const batchSummary = useMemo(() => {
-    const counts = {};
+  // Resumo rápido agrupado por categoria (ex: 10 Pastéis -> 3 Carne, 2 Frango, 5 Misto)
+  const groupedSummary = useMemo(() => {
+    const byCategory = {};
+    let totalUnits = 0;
+
     for (const o of preparingOrders) {
       for (const it of o.items || []) {
-        if (it.prep_station !== 'balcao') {
-          const label = it.flavor ? `${it.name} (${it.flavor})` : it.name;
-          counts[label] = (counts[label] || 0) + (Number(it.qty) || 0);
+        const station = it.prep_station === 'balcao' ? 'balcao' : 'cozinha';
+        if (summaryFilter === 'cozinha' && station !== 'cozinha') continue;
+        if (summaryFilter === 'balcao' && station !== 'balcao') continue;
+
+        const qty = Number(it.qty) || 0;
+        if (qty <= 0) continue;
+
+        const category = it.category || (station === 'cozinha' ? 'Cozinha' : 'Cantina / Balcão');
+        const emoji = it.emoji || (station === 'cozinha' ? '🍳' : '☕');
+
+        if (!byCategory[category]) {
+          byCategory[category] = {
+            category,
+            emoji,
+            station,
+            totalQty: 0,
+            variantsMap: {},
+          };
         }
+
+        byCategory[category].totalQty += qty;
+        if (station === 'cozinha') byCategory[category].station = 'cozinha';
+        totalUnits += qty;
+
+        const shortLabel = shortenVariantLabel(it.name, category, it.flavor);
+        byCategory[category].variantsMap[shortLabel] =
+          (byCategory[category].variantsMap[shortLabel] || 0) + qty;
       }
     }
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [preparingOrders]);
+
+    const categories = Object.values(byCategory)
+      .map((group) => ({
+        ...group,
+        variants: Object.entries(group.variantsMap)
+          .map(([label, qty]) => ({ label, qty }))
+          .sort((a, b) => b.qty - a.qty || a.label.localeCompare(b.label)),
+      }))
+      .sort((a, b) => {
+        const idxA = CATEGORY_ORDER.indexOf(a.category);
+        const idxB = CATEGORY_ORDER.indexOf(b.category);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        if (a.station !== b.station) return a.station === 'cozinha' ? -1 : 1;
+        return b.totalQty - a.totalQty;
+      });
+
+    return { categories, totalUnits };
+  }, [preparingOrders, summaryFilter]);
 
   async function handleMarkReady(order) {
     if (busyId) return;
@@ -303,23 +374,91 @@ export default function KitchenPage() {
           </button>
         )}
 
-        {/* Total Consolidado (Fritar / Preparar em Lote) */}
-        {batchSummary.length > 0 && (
-          <section className="rounded-2xl bg-[#332017] border border-[#F28C28]/45 p-4 space-y-2.5">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[#F4B942]">
-              🔥 Total pendente para fazer agora (todos os pedidos)
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {batchSummary.map(([name, qty]) => (
-                <div
-                  key={name}
-                  className="px-3.5 py-2 rounded-xl bg-[#1F1510] border border-[#5B3B2B] flex items-center gap-2"
-                >
-                  <span className="text-xl font-black text-[#F4B942]">{qty}x</span>
-                  <span className="text-sm font-bold text-[#FFF8EF]">{name}</span>
-                </div>
-              ))}
+        {/* BLOCO EM DESTAQUE: RESUMO RÁPIDO DE PRODUÇÃO (ATUALIZA AO VIVO) */}
+        {preparingOrders.length > 0 && (
+          <section className="rounded-3xl bg-gradient-to-br from-[#352016] to-[#26160F] border-2 border-[#F4B942] p-4 sm:p-5 shadow-2xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#F4B942] flex items-center gap-2">
+                  <span>🔥 RESUMO RÁPIDO — PREPARAR AGORA</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#F4B942] text-[#26160F] text-xs font-black">
+                    {groupedSummary.totalUnits}{' '}
+                    {groupedSummary.totalUnits === 1 ? 'item' : 'itens'}
+                  </span>
+                </p>
+                <p className="text-xs text-[#E7C9AB] mt-0.5">
+                  Soma automática de todos os {preparingOrders.length}{' '}
+                  {preparingOrders.length === 1 ? 'pedido em preparo' : 'pedidos em preparo'} — atualiza ao vivo
+                </p>
+              </div>
+
+              {/* Filtro rápido Tudo / Cozinha / Cantina */}
+              <div className="flex items-center gap-1 bg-[#1A0F0A] p-1 rounded-xl border border-[#4A2E21]">
+                {[
+                  { id: 'all', label: 'Tudo' },
+                  { id: 'cozinha', label: 'Cozinha' },
+                  { id: 'balcao', label: 'Cantina / Cafés' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSummaryFilter(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer touch-manipulation ${
+                      summaryFilter === opt.id
+                        ? 'bg-[#F28C28] text-[#26160F]'
+                        : 'text-[#E7C9AB] hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {groupedSummary.categories.length === 0 ? (
+              <p className="text-xs text-[#D6B89C] py-2">
+                Nenhum item pendente neste filtro.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                {groupedSummary.categories.map((group) => (
+                  <div
+                    key={group.category}
+                    className="rounded-2xl bg-[#1A100B] border border-[#5B3B2B] p-3.5 flex flex-col gap-2.5 shadow-inner"
+                  >
+                    {/* Total da Categoria em destaque gigante */}
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3D261C]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-2xl shrink-0">{group.emoji}</span>
+                        <span className="font-display text-base sm:text-lg font-extrabold uppercase tracking-wide text-[#FFF8EF] truncate">
+                          {group.category}
+                        </span>
+                      </div>
+                      <span className="min-w-11 px-2.5 py-1 rounded-xl bg-[#F4B942] text-[#26160F] font-black text-2xl leading-none text-center shrink-0">
+                        {group.totalQty}
+                      </span>
+                    </div>
+
+                    {/* Quebra sintética por sabor / tamanho */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.variants.map((v) => (
+                        <div
+                          key={v.label}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#2E1C14] border border-[#523527]"
+                        >
+                          <span className="text-base font-black text-[#F4B942] leading-none">
+                            {v.qty}x
+                          </span>
+                          <span className="text-xs sm:text-sm font-bold text-[#FFF8EF] leading-tight">
+                            {v.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
@@ -405,8 +544,8 @@ export default function KitchenPage() {
                         )}
 
                         {counterItems.length > 0 && (
-                          <div className="text-xs text-[#6B4E3D] bg-[#FBF3E7] rounded-xl px-3 py-2">
-                            <span className="font-extrabold uppercase">Balcão separa: </span>
+                          <div className="text-sm font-bold text-[#4E3427] bg-[#FBF3E7] border border-[#EAD7C0] rounded-xl px-3 py-2">
+                            <span className="font-extrabold uppercase text-[#9B2B1B]">Cantina / Balcão: </span>
                             {counterItems
                               .map((it) => `${it.qty}x ${it.name}${it.flavor ? ` (${it.flavor})` : ''}`)
                               .join(' • ')}
