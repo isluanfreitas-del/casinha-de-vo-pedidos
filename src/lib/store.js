@@ -154,7 +154,11 @@ export async function fetchStoreBundle() {
     };
   }
 
-  await supabase.rpc('release_expired_orders').catch(() => {});
+  try {
+    await supabase.rpc('release_expired_orders');
+  } catch {
+    // silencioso
+  }
 
   const [settingsRes, poolsRes, productsRes] = await Promise.all([
     supabase.from('store_settings').select('*').eq('id', 1).single(),
@@ -184,7 +188,11 @@ export async function fetchTodayOrders() {
       .sort((a, b) => b.order_number - a.order_number);
   }
 
-  await supabase.rpc('release_expired_orders').catch(() => {});
+  try {
+    await supabase.rpc('release_expired_orders');
+  } catch {
+    // silencioso
+  }
 
   const { data, error } = await supabase
     .from('orders')
@@ -205,7 +213,11 @@ export async function fetchOrderByToken(orderId, clientToken) {
     return found;
   }
 
-  await supabase.rpc('release_expired_orders').catch(() => {});
+  try {
+    await supabase.rpc('release_expired_orders');
+  } catch {
+    // silencioso
+  }
 
   const { data, error } = await supabase.rpc('get_order_by_token', {
     p_order_id: orderId,
