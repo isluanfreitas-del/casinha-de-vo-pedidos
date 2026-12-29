@@ -264,6 +264,21 @@ export default function KitchenPage() {
     }
   }
 
+  async function handleMarkDelivered(order) {
+    if (busyId) return;
+    setBusyId(order.id);
+    try {
+      await updateOrderStatus(
+        order.id,
+        'delivered',
+        'Cozinha (2º balcão) marcou pedido como ENTREGUE ao cliente'
+      );
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleReturnToPreparing(order) {
     if (busyId) return;
     if (
@@ -645,22 +660,60 @@ export default function KitchenPage() {
           )}
         </section>
 
-        {/* Últimos prontos aguardando retirada */}
+        {/* Prontos aguardando retirada (com botão ENTREGUE para o 2º balcão da cozinha!) */}
         {readyOrders.length > 0 && (
-          <section className="pt-2 space-y-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
-              🟢 Já marcados como prontos ({readyOrders.length} aguardando aluno retirar)
-            </h2>
-            <div className="flex flex-wrap gap-2">
+          <section className="pt-3 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-emerald-300">
+                🟢 Prontos para Retirada ({readyOrders.length} — entregue no 2º balcão ou no caixa)
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {readyOrders.map((o) => (
                 <div
                   key={o.id}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-sm font-bold text-emerald-100"
+                  className="rounded-2xl bg-emerald-950/60 border-2 border-emerald-500/50 p-3.5 flex flex-col justify-between gap-3 text-emerald-50 shadow"
                 >
-                  <span className="font-black text-emerald-300 mr-1.5">
-                    {formatOrderNumber(o.order_number)}
-                  </span>
-                  {o.customer_name}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-2xl font-black text-emerald-300 leading-none">
+                        {formatOrderNumber(o.order_number)}
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-200/80">
+                        Pronto às {formatTimeBR(o.ready_at || o.updated_at)}
+                      </span>
+                    </div>
+                    <p className="font-extrabold text-sm text-white truncate">
+                      {o.customer_name}
+                    </p>
+                    <p className="text-xs text-emerald-100/85 line-clamp-2">
+                      {(o.items || [])
+                        .map((it) => `${it.qty}x ${it.name}${it.flavor ? ` (${it.flavor})` : ''}`)
+                        .join(' • ')}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      disabled={Boolean(busyId)}
+                      onClick={() => handleReturnToPreparing(o)}
+                      className="py-2.5 px-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer touch-manipulation"
+                      title="Voltar para Em Preparo"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Voltar</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(busyId)}
+                      onClick={() => handleMarkDelivered(o)}
+                      className="col-span-2 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#072617] text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation shadow"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>ENTREGUE</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -721,7 +774,7 @@ export default function KitchenPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
                               isDelivered
@@ -731,6 +784,17 @@ export default function KitchenPage() {
                           >
                             {isDelivered ? '🔵 Entregue' : '🟢 Pronto'}
                           </span>
+                          {!isDelivered && (
+                            <button
+                              type="button"
+                              disabled={Boolean(busyId)}
+                              onClick={() => handleMarkDelivered(o)}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer touch-manipulation"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Entregue</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={Boolean(busyId)}
