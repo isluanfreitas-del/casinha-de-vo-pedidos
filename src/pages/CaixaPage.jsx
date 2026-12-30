@@ -47,13 +47,17 @@ import {
   getActiveFlashPromo,
   getCaixaLocalPrefs,
   getClosedRegistersHistory,
+  getFlashPromoQueue,
   getHeldOrders,
   getNotifiedOrdersMap,
+  getProductCodesMap,
   getTodayCashSession,
   incrementPrintCount,
   markOrderNotified,
   saveCaixaLocalPrefs,
+  saveFlashPromoQueue,
   saveTodayCashSession,
+  setProductFlashPromo,
   subscribeRealtime,
   updateOrderPaymentMethod,
   updateOrderStatus,
@@ -67,6 +71,7 @@ import {
   formatElapsed,
   formatOrderNumber,
   formatTimeBR,
+  getBahiaParts,
   getMinutesSince,
   openWhatsAppDirect,
   shortCustomerName,
@@ -261,6 +266,62 @@ export default function CaixaPage() {
       window.removeEventListener('offline', onOffline);
     };
   }, [loadAll]);
+
+  // Agendador automático da Fila de Ofertas Relâmpago (verifica a cada 15s no horário da Bahia)
+  useEffect(() => {
+    if (!unlocked || !products.length) return;
+    let running = false;
+    const checkQueue = async () => {
+      if (running) return;
+      const qList = getFlashPromoQueue();
+      if (!qList.length) return;
+      const { dateStr, hours, minutes } = getBahiaParts();
+      const nowMins = hours * 60 + minutes;
+      const due = qList.filter((entry) => {
+        if (!entry.autoActivate || !entry.scheduledTime) return false;
+        if (entry.launchedDate === dateStr) return false;
+        const [hh, mm] = String(entry.scheduledTime).split(':').map((n) => parseInt(n, 10));
+        if (!Number.isFinite(hh) || !Number.isFinite(mm)) return false;
+        return nowMins >= hh * 60 + mm;
+      });
+      if (!due.length) return;
+
+      running = true;
+      try {
+        const codesMap = getProductCodesMap();
+        const prodMap = Object.fromEntries(products.map((p) => [p.id, p]));
+        let updatedQueue = [...qList];
+
+        for (const entry of due) {
+          const expiresAtMs = Date.now() + (Number(entry.durationMinutes) || 30) * 60 * 1000;
+          for (const it of entry.items || []) {
+            const prod = prodMap[it.productId];
+            if (!prod) continue;
+            await setProductFlashPromo(
+              prod,
+              { flashPrice: Number(it.flashPrice), expiresAtMs },
+              codesMap
+            );
+          }
+          updatedQueue = updatedQueue.map((item) =>
+            item.id === entry.id
+              ? { ...item, launchedDate: dateStr, launchedAt: new Date().toISOString() }
+              : item
+          );
+        }
+        saveFlashPromoQueue(updatedQueue);
+        await loadAll();
+      } catch (err) {
+        console.error('Erro ao ativar oferta relâmpago agendada:', err);
+      } finally {
+        running = false;
+      }
+    };
+
+    checkQueue();
+    const timer = setInterval(checkQueue, 15000);
+    return () => clearInterval(timer);
+  }, [unlocked, products, loadAll]);
 
   // Alerta 3: lembrete suave se algum pedido amarelo está parado há >= 3 minutos
   useEffect(() => {
@@ -574,14 +635,40 @@ export default function CaixaPage() {
       .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
   }, [activeSessionOrders]);
 
+  const allTodayConfirmedStats = useMemo(() => {
+    const confirmed = orders.filter((o) =>
+      ['preparing', 'ready', 'delivered'].includes(o.status)
+    );
+    return {
+      count: confirmed.length,
+      total: confirmed.reduce((s, o) => s + (Number(o.total) || 0), 0),
+    };
+  }, [orders]);
+
   async function handleTogglePause() {
     if (!settings) return;
+    // Bloqueia retomar pedidos online se o caixa ainda estiver fechado
+    if (settings.orders_paused && !cashSession?.isOpen) {
+      alert(
+        'Caixa fechado! Informe o saldo inicial e clique em "Abrir Caixa" antes de retomar o recebimento de pedidos online.'
+      );
+      setCashModalOpen(true);
+      return;
+    }
     await updateStoreSettings({ orders_paused: !settings.orders_paused });
     await loadAll();
   }
 
   async function handleToggleOpen() {
     if (!settings) return;
+    // Bloqueia abrir a loja online enquanto o caixa estiver fechado
+    if (!settings.is_open && !cashSession?.isOpen) {
+      alert(
+        'Não é possível abrir a loja online com o caixa fechado! Abra o caixa primeiro para liberar o recebimento de pedidos.'
+      );
+      setCashModalOpen(true);
+      return;
+    }
     await updateStoreSettings({ is_open: !settings.is_open });
     await loadAll();
   }
@@ -605,19 +692,30 @@ export default function CaixaPage() {
     setTimeout(() => setCopiedInvite(false), 2500);
   }
 
-  async function handleOpenRegister({ openingCash, openingNote, alsoOpenOnline }) {
+  async function handleOpenRegister({
+    openingCash,
+    openingNote,
+    alsoOpenOnline,
+    includePriorTodaySales = true,
+  }) {
     const updated = saveTodayCashSession({
       isOpen: true,
       openingCash,
       openingNote,
       openedAt: new Date().toISOString(),
       closedAt: null,
+      ...(includePriorTodaySales ? { lastClosedAt: null } : {}),
     });
     setCashSession(updated);
     if (alsoOpenOnline && settings && !settings.is_open) {
       await updateStoreSettings({ is_open: true });
       await loadAll();
     }
+  }
+
+  function handleIncludeAllTodaySales() {
+    const updated = saveTodayCashSession({ lastClosedAt: null });
+    setCashSession(updated);
   }
 
   async function handleUpdateRegister({ openingCash, openingNote }) {
@@ -1077,6 +1175,28 @@ export default function CaixaPage() {
 
                 <button
                   type="button"
+                  onClick={() =>
+                    handleUpdateCaixaPrefs({
+                      autoPrintOnPixConfirm: caixaPrefs.autoPrintOnPixConfirm === false,
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition ${
+                    caixaPrefs.autoPrintOnPixConfirm !== false
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                  title="Ativar ou desativar impressão automática ao clicar em Confirmar no Conferir Pix"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>
+                    {caixaPrefs.autoPrintOnPixConfirm !== false
+                      ? 'Auto-Imprimir Pix: ON'
+                      : 'Auto-Imprimir Pix: OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleToggleOpen}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition ${
                     settings?.is_open
@@ -1111,18 +1231,33 @@ export default function CaixaPage() {
             <div className="flex items-center gap-2 text-xs sm:text-sm font-medium">
               <Wallet className="w-4 h-4 shrink-0" />
               <span>
-                Caixa de hoje ainda está fechado — informe o saldo inicial (troco da gaveta) para
-                iniciar o expediente.
+                {allTodayConfirmedStats.count > 0
+                  ? `Caixa fechado — há ${allTodayConfirmedStats.count} vendas de hoje (${formatBRL(allTodayConfirmedStats.total)}) prontas para entrar no fechamento ao abrir o caixa.`
+                  : 'Caixa de hoje fechado — abra o caixa (saldo inicial) para liberar o recebimento de pedidos online.'}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setCashModalOpen(true)}
-              className="px-3.5 py-1.5 rounded-lg bg-white text-rose-700 font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer hover:bg-rose-50 transition"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              <span>Abrir Caixa Agora</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {settings?.is_open && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await updateStoreSettings({ is_open: false });
+                    await loadAll();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-900/80 text-white font-semibold text-xs border border-white/20 cursor-pointer transition"
+                >
+                  Fechar Loja Online
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCashModalOpen(true)}
+                className="px-3.5 py-1.5 rounded-lg bg-white text-rose-700 font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer hover:bg-rose-50 transition"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Abrir Caixa Agora</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -1276,14 +1411,26 @@ export default function CaixaPage() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleConfirmAndPrint(order, true);
+                                handleConfirmAndPrint(
+                                  order,
+                                  caixaPrefs.autoPrintOnPixConfirm !== false
+                                );
                               }}
-                              className={`py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+                              className={`py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer ${
                                 !order.customer_whatsapp ? 'col-span-2' : ''
                               }`}
                             >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>Confirmar</span>
+                              {caixaPrefs.autoPrintOnPixConfirm !== false ? (
+                                <>
+                                  <Printer className="w-3.5 h-3.5" />
+                                  <span>Confirmar</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Confirmar</span>
+                                </>
+                              )}
                             </button>
                           </div>
                         }
@@ -1516,12 +1663,14 @@ export default function CaixaPage() {
           {activeTab === 'fechamento' && !focusMode && (
             <CashClosingTab
               orders={activeSessionOrders}
+              allTodayOrders={orders}
               settings={settings}
               cashSession={cashSession}
               closedRegisters={closedRegisters}
               onCashSessionChange={setCashSession}
               onOpenCashModal={() => setCashModalOpen(true)}
               onCloseRegister={handleCloseRegister}
+              onIncludeAllTodaySales={handleIncludeAllTodaySales}
               caixaPrefs={caixaPrefs}
               onCaixaPrefsChange={handleUpdateCaixaPrefs}
               onRefresh={loadAll}
@@ -1577,6 +1726,7 @@ export default function CaixaPage() {
         session={cashSession}
         onSessionChange={setCashSession}
         orders={activeSessionOrders}
+        allTodayOrders={orders}
         products={products}
         onRefreshProducts={loadAll}
         settings={settings}

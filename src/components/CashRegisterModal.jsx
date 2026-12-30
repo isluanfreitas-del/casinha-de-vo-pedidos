@@ -42,6 +42,7 @@ export default function CashRegisterModal({
   session,
   onSessionChange,
   orders,
+  allTodayOrders = [],
   products = [],
   onRefreshProducts,
   settings,
@@ -53,6 +54,7 @@ export default function CashRegisterModal({
   const [openingInput, setOpeningInput] = useState('0.00');
   const [noteInput, setNoteInput] = useState('');
   const [alsoOpenOnline, setAlsoOpenOnline] = useState(true);
+  const [includePriorTodaySales, setIncludePriorTodaySales] = useState(true);
   const [busy, setBusy] = useState(false);
 
   // Sub-formulário de Novo Lançamento (Acréscimo / Sangria / Despesa)
@@ -162,6 +164,16 @@ export default function CashRegisterModal({
     };
   }, [orders, openingInput, movements, session?.openedAt, session?.openingNote]);
 
+  const priorTodaySummary = useMemo(() => {
+    const confirmed = (allTodayOrders || []).filter((o) =>
+      ['preparing', 'ready', 'delivered'].includes(o.status)
+    );
+    return {
+      count: confirmed.length,
+      total: confirmed.reduce((s, o) => s + (Number(o.total) || 0), 0),
+    };
+  }, [allTodayOrders]);
+
   if (!open) return null;
 
   async function handleOpenClick(e) {
@@ -174,6 +186,7 @@ export default function CashRegisterModal({
         openingCash: amount,
         openingNote: noteInput.trim(),
         alsoOpenOnline,
+        includePriorTodaySales,
       });
     } finally {
       setBusy(false);
@@ -333,14 +346,32 @@ export default function CashRegisterModal({
 
             {!session?.isOpen ? (
               <div className="space-y-3">
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#5C3D2E] cursor-pointer">
+                {priorTodaySummary.count > 0 && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-2 text-xs">
+                    <p className="font-bold text-amber-900">
+                      Regularização de hoje: {priorTodaySummary.count} vendas confirmadas (
+                      {formatBRL(priorTodaySummary.total)}) encontradas antes da abertura.
+                    </p>
+                    <label className="flex items-center gap-2 font-semibold text-amber-950 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includePriorTodaySales}
+                        onChange={(e) => setIncludePriorTodaySales(e.target.checked)}
+                        className="w-4 h-4 accent-slate-900"
+                      />
+                      <span>Incluir essas vendas no fechamento deste caixa</span>
+                    </label>
+                  </div>
+                )}
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={alsoOpenOnline}
                     onChange={(e) => setAlsoOpenOnline(e.target.checked)}
-                    className="w-4 h-4 accent-[#9B2B1B]"
+                    className="w-4 h-4 accent-slate-900"
                   />
-                  <span>Também abrir cardápio online</span>
+                  <span>Também liberar cardápio online para pedidos</span>
                 </label>
 
                 <button

@@ -1042,6 +1042,31 @@ export async function clearProductFlashPromo(product, customCodesMap = null) {
   return quickUpdateProduct(product.id, { description: nextDesc });
 }
 
+// ============================================================================
+// FILA E AGENDAMENTO DE OFERTAS RELÂMPAGO DO DIA
+// ============================================================================
+const FLASH_QUEUE_KEY = 'casinha_de_vo_flash_queue_v1';
+
+export function getFlashPromoQueue() {
+  try {
+    const raw = localStorage.getItem(FLASH_QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFlashPromoQueue(list) {
+  const safe = Array.isArray(list) ? list : [];
+  try {
+    localStorage.setItem(FLASH_QUEUE_KEY, JSON.stringify(safe));
+  } catch {
+    // ignore
+  }
+  return safe;
+}
+
 export function getProductCode(product, customMap = null) {
   if (!product) return '';
   const meta = parseProductMeta(product);
@@ -1068,6 +1093,7 @@ export function getCaixaLocalPrefs() {
       return {
         voiceMode: 'ready_only', // off | ready_only | pix_only | all
         whatsappMode: 'app', // app (WhatsApp Desktop Windows sem abrir abas) | web (aba única)
+        autoPrintOnPixConfirm: true, // imprimir automaticamente ao clicar em Confirmar Pix
         ...JSON.parse(raw),
       };
     }
@@ -1077,6 +1103,7 @@ export function getCaixaLocalPrefs() {
   return {
     voiceMode: 'off',
     whatsappMode: 'app',
+    autoPrintOnPixConfirm: true,
   };
 }
 

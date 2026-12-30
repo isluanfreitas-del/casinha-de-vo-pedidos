@@ -47,12 +47,14 @@ const PAYMENT_PILLS = [
 
 export default function CashClosingTab({
   orders,
+  allTodayOrders = [],
   settings,
   cashSession,
   closedRegisters = [],
   onCashSessionChange,
   onOpenCashModal,
   onCloseRegister,
+  onIncludeAllTodaySales,
   caixaPrefs,
   onCaixaPrefsChange,
   onRefresh,
@@ -299,6 +301,16 @@ export default function CashClosingTab({
     onRefresh();
   }
 
+  const allTodayConfirmed = useMemo(() => {
+    const list = (allTodayOrders || []).filter((o) =>
+      ['preparing', 'ready', 'delivered'].includes(o.status)
+    );
+    return {
+      count: list.length,
+      total: list.reduce((s, o) => s + (Number(o.total) || 0), 0),
+    };
+  }, [allTodayOrders]);
+
   return (
     <div className="space-y-5">
       {/* FECHAMENTO DE CAIXA */}
@@ -311,10 +323,17 @@ export default function CashClosingTab({
             <div>
               <h3 className="text-xl font-bold text-slate-900">Caixa Fechado</h3>
               <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                O expediente anterior já foi encerrado e os totais foram zerados para o próximo
-                turno. Clique abaixo para informar o saldo inicial e abrir um novo caixa.
+                Clique abaixo para informar o saldo inicial e abrir o caixa. A loja online só pode receber novos pedidos com o caixa aberto.
               </p>
             </div>
+
+            {allTodayConfirmed.count > 0 && (
+              <div className="max-w-lg mx-auto rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-950 font-semibold">
+                Existem <strong>{allTodayConfirmed.count} vendas confirmadas hoje</strong> (
+                <strong className="font-mono">{formatBRL(allTodayConfirmed.total)}</strong>) registradas antes da abertura. Ao clicar em <strong>Abrir Novo Caixa</strong>, elas entram automaticamente neste fechamento mantendo todos os pedidos ativos intactos.
+              </div>
+            )}
+
             <button
               type="button"
               onClick={onOpenCashModal}
@@ -402,6 +421,19 @@ export default function CashClosingTab({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {allTodayConfirmed.count > stats.confirmedCount && onIncludeAllTodaySales && (
+              <button
+                type="button"
+                onClick={onIncludeAllTodaySales}
+                className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  Incluir todas as vendas de hoje ({allTodayConfirmed.count} •{' '}
+                  {formatBRL(allTodayConfirmed.total)})
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onPrintClosing?.({ ...stats, detailed: false })}
@@ -812,6 +844,47 @@ export default function CashClosingTab({
             <p className="text-[11px] text-slate-500">
               Evita o acúmulo de abas abertas ao avisar os clientes.
             </p>
+          </div>
+
+          {/* Impressão opcional ao Conferir Pix */}
+          <div className="md:col-span-2 rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-700 shrink-0 mt-0.5">
+                <Printer className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-900">
+                  Impressão automática ao clicar em Confirmar (Conferir Pix)
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Quando desativado, clicar em Confirmar libera o pedido para a cozinha sem disparar impressão automática (você ainda pode imprimir manualmente quando quiser).
+                </p>
+              </div>
+            </div>
+            <div className="inline-flex items-center bg-slate-200/70 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => onCaixaPrefsChange?.({ autoPrintOnPixConfirm: true })}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                  caixaPrefs?.autoPrintOnPixConfirm !== false
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Imprimir automático
+              </button>
+              <button
+                type="button"
+                onClick={() => onCaixaPrefsChange?.({ autoPrintOnPixConfirm: false })}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                  caixaPrefs?.autoPrintOnPixConfirm === false
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Não imprimir (só confirmar)
+              </button>
+            </div>
           </div>
         </div>
       </section>
