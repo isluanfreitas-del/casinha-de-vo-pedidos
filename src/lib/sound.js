@@ -178,17 +178,38 @@ const voiceQueue = [];
 let isSpeakingNow = false;
 let speechWatchdog = null;
 
-function pickBestPortugueseVoice() {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+export function listPortugueseVoices() {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const voices = window.speechSynthesis.getVoices() || [];
-  const ptBR = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('pt-br'));
-  if (!ptBR.length) return voices.find((v) => v.lang?.toLowerCase().startsWith('pt')) || null;
+  const pt = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('pt'));
+  // Ordena colocando vozes Neurais/Natural (Microsoft Edge Online) no topo!
+  const score = (v) => {
+    const n = (v.name || '').toLowerCase();
+    const isBR = (v.lang || '').toLowerCase().startsWith('pt-br');
+    let s = isBR ? 100 : 0;
+    if (n.includes('natural') || n.includes('neural')) s += 50;
+    if (n.includes('francisca') || n.includes('thalita') || n.includes('antonio')) s += 30;
+    if (n.includes('online')) s += 20;
+    if (n.includes('google')) s += 15;
+    if (n.includes('desktop')) s -= 10;
+    return s;
+  };
+  return [...pt].sort((a, b) => score(b) - score(a));
+}
 
-  // Prioriza vozes naturais Google / Microsoft Francisca / Maria / Antonio
-  const preferred = ptBR.find((v) =>
-    /google|francisca|maria|antonio|natural|neural/i.test(v.name)
-  );
-  return preferred || ptBR[0];
+function pickBestPortugueseVoice(preferredVoiceName = '') {
+  const sorted = listPortugueseVoices();
+  if (!sorted.length) return null;
+  if (preferredVoiceName) {
+    const exact = sorted.find((v) => v.name === preferredVoiceName);
+    if (exact) return exact;
+  }
+  return sorted[0];
+}
+
+let currentPreferredVoiceName = '';
+export function setPreferredVoiceName(name) {
+  currentPreferredVoiceName = name || '';
 }
 
 function processVoiceQueue() {
@@ -215,9 +236,9 @@ function processVoiceQueue() {
   try {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'pt-BR';
-    utterance.rate = 1.06;
+    utterance.rate = 1.05;
     utterance.pitch = 1.0;
-    const voice = pickBestPortugueseVoice();
+    const voice = pickBestPortugueseVoice(currentPreferredVoiceName);
     if (voice) utterance.voice = voice;
 
     utterance.onend = finishAndNext;

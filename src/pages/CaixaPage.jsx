@@ -66,6 +66,7 @@ import {
   playOrderReadySound,
   playPixReportedSound,
   playReminderSound,
+  setPreferredVoiceName,
   unlockAudio,
 } from '../lib/sound';
 import ThermalTicket from '../components/ThermalTicket';
@@ -335,10 +336,17 @@ export default function CaixaPage() {
   function handleUpdateCaixaPrefs(patch) {
     const next = saveCaixaLocalPrefs(patch);
     setCaixaPrefs(next);
+    if (patch.voiceName !== undefined) {
+      setPreferredVoiceName(patch.voiceName);
+    }
     if (patch.voiceMode === 'off') {
       clearVoiceQueue();
     }
   }
+
+  useEffect(() => {
+    setPreferredVoiceName(caixaPrefs.voiceName || '');
+  }, [caixaPrefs.voiceName]);
 
   function handleCycleVoiceMode() {
     const order = ['off', 'ready_only', 'all', 'pix_only'];

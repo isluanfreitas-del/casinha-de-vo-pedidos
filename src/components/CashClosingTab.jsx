@@ -19,7 +19,11 @@ import {
   updateOrderPaymentMethod,
   updateStoreSettings,
 } from '../lib/store';
-import { enqueueVoiceAnnouncement } from '../lib/sound';
+import {
+  enqueueVoiceAnnouncement,
+  listPortugueseVoices,
+  setPreferredVoiceName,
+} from '../lib/sound';
 import { formatBRL, formatOrderNumber, formatTimeBR, getBahiaParts } from '../lib/format';
 
 const PAYMENT_PILLS = [
@@ -50,6 +54,17 @@ export default function CashClosingTab({
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState(() => listPortugueseVoices());
+
+  React.useEffect(() => {
+    const refreshVoices = () => setAvailableVoices(listPortugueseVoices());
+    refreshVoices();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+      return () =>
+        window.speechSynthesis.removeEventListener?.('voiceschanged', refreshVoices);
+    }
+  }, []);
 
   // Sincroniza quando o saldo inicial for alterado pelo modal Abrir/Fechar Caixa
   React.useEffect(() => {
@@ -586,11 +601,36 @@ export default function CashClosingTab({
               <option value="pix_only">Somente quando chegar Pix p/ conferir</option>
               <option value="all">Todos (Conferir Pix + Prontos p/ retirada)</option>
             </select>
+
+            {availableVoices.length > 0 && (
+              <div>
+                <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">
+                  Escolher voz instalada (no Microsoft Edge libera Francisca / Antonio Neural!):
+                </label>
+                <select
+                  value={caixaPrefs?.voiceName || ''}
+                  onChange={(e) => {
+                    setPreferredVoiceName(e.target.value);
+                    onCaixaPrefsChange?.({ voiceName: e.target.value });
+                  }}
+                  className="w-full px-3 py-1.5 rounded-xl border border-[#DFCBB4] bg-white text-xs font-semibold"
+                >
+                  <option value="">Automática (prioriza voz Neural / Natural)</option>
+                  {availableVoices.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() =>
-                enqueueVoiceAnnouncement('Pedido 10, Maria Eduarda, pronto para retirada.')
-              }
+              onClick={() => {
+                setPreferredVoiceName(caixaPrefs?.voiceName || '');
+                enqueueVoiceAnnouncement('Pedido 10, Maria Eduarda, pronto para retirada.');
+              }}
               className="px-3.5 py-1.5 rounded-lg bg-[#3A2218] hover:bg-[#24130C] text-white text-xs font-bold cursor-pointer"
             >
               🔊 Testar exemplo de voz
