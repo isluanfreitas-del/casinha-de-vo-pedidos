@@ -17,12 +17,18 @@ import {
   CreditCard,
   QrCode,
   Users,
+  PauseCircle,
+  Play,
 } from 'lucide-react';
 import {
   applyOrderAdjustment,
+  clearHeldOrders,
   createOrderAtomic,
+  getHeldOrders,
   getProductCode,
   getProductCodesMap,
+  removeHeldOrder,
+  saveHeldOrder,
 } from '../lib/store';
 import { formatBRL, formatTimeBR, getPromoStatus } from '../lib/format';
 
@@ -35,13 +41,17 @@ const PAYMENT_OPTIONS = [
 
 export default function PosSaleModal({
   open,
+  initialView = 'consumer',
   onClose,
   products,
   pools,
   settings,
   onCreatedAndPrint,
+  onHeldChange,
 }) {
-  const [viewMode, setViewMode] = useState('consumer'); // consumer | browse | payment
+  const [viewMode, setViewMode] = useState('consumer'); // consumer | browse | payment | held
+  const [heldOrders, setHeldOrders] = useState(() => getHeldOrders());
+  const [activeHeldId, setActiveHeldId] = useState(null);
   const [selectedCat, setSelectedCat] = useState('Todos');
   const [codeQuery, setCodeQuery] = useState('');
   const [quickQty, setQuickQty] = useState(1);
@@ -80,7 +90,10 @@ export default function PosSaleModal({
     document.body.style.overflow = 'hidden';
 
     setCodesMap(getProductCodesMap());
-    setViewMode('consumer');
+    const currentHeld = getHeldOrders();
+    setHeldOrders(currentHeld);
+    onHeldChange?.(currentHeld.length);
+    setViewMode(initialView === 'held' ? 'held' : 'consumer');
     setCodeQuery('');
     setQuickQty(1);
     setQuickFlavor('');
@@ -88,12 +101,14 @@ export default function PosSaleModal({
     setDiscountItemKey(null);
     setSplitPeople(1);
     setError('');
-    setTimeout(() => codeInputRef.current?.focus(), 60);
+    if (initialView !== 'held') {
+      setTimeout(() => codeInputRef.current?.focus(), 60);
+    }
 
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [open]);
+  }, [open, initialView]);
 
   const promo = useMemo(() => getPromoStatus(settings), [settings, open]);
   const activeProducts = useMemo(() => products.filter((p) => p.is_active), [products]);
@@ -335,6 +350,92 @@ export default function PosSaleModal({
     setDiscountItemKey(null);
   }
 
+  function resetCurrentDraft() {
+    setCart({});
+    setItemDiscounts({});
+    setCustomerName('');
+    setShowCustomerInput(false);
+    setCashReceived('');
+    setDiscountReais('');
+    setDiscountPercent('');
+    setExtraFeeReais('');
+    setShowDiscountModal(false);
+    setDiscountItemKey(null);
+    setNotes('');
+    setCodeQuery('');
+    setActiveHeldId(null);
+    setSplitPeople(1);
+    setError('');
+  }
+
+  function handleCancelAndDiscard() {
+    if (cartItems.length > 0) {
+      if (!window.confirm('Cancelar e descartar todos os itens deste pedido?')) return;
+    }
+    if (activeHeldId) {
+      const nextHeld = removeHeldOrder(activeHeldId);
+      setHeldOrders(nextHeld);
+      onHeldChange?.(nextHeld.length);
+    }
+    resetCurrentDraft();
+    onClose();
+  }
+
+  function handlePutOnHold() {
+    if (cartItems.length === 0) return;
+    const labelName =
+      customerName.trim() ||
+      window.prompt('Nome/identificação para deixar em espera (opcional):', '') ||
+      `Espera ${formatTimeBR(new Date().toISOString())}`;
+    const nextHeld = saveHeldOrder({
+      id: activeHeldId,
+      customerName: labelName.trim() || 'Cliente em Espera',
+      notes,
+      cart,
+      itemDiscounts,
+      discountReais,
+      discountPercent,
+      extraFeeReais,
+      itemCount: cartItems.reduce((s, i) => s + i.qty, 0),
+      totalPreview: total,
+    });
+    setHeldOrders(nextHeld);
+    onHeldChange?.(nextHeld.length);
+    resetCurrentDraft();
+    setViewMode('consumer');
+    setTimeout(() => codeInputRef.current?.focus(), 50);
+  }
+
+  function handleResumeHeld(h) {
+    setCart(h.cart || {});
+    setItemDiscounts(h.itemDiscounts || {});
+    setCustomerName(h.customerName || '');
+    setShowCustomerInput(Boolean(h.customerName));
+    setNotes(h.notes || '');
+    setDiscountReais(h.discountReais || '');
+    setDiscountPercent(h.discountPercent || '');
+    setExtraFeeReais(h.extraFeeReais || '');
+    setActiveHeldId(h.id);
+    setViewMode('consumer');
+    setTimeout(() => codeInputRef.current?.focus(), 50);
+  }
+
+  function handleDeleteHeld(id) {
+    if (!window.confirm('Excluir este pedido em espera?')) return;
+    const nextHeld = removeHeldOrder(id);
+    setHeldOrders(nextHeld);
+    onHeldChange?.(nextHeld.length);
+    if (activeHeldId === id) setActiveHeldId(null);
+  }
+
+  function handleClearAllHeld() {
+    if (!window.confirm(`Excluir TODOS os ${heldOrders.length} pedidos em espera?`)) return;
+    const nextHeld = clearHeldOrders();
+    setHeldOrders(nextHeld);
+    onHeldChange?.(0);
+    setActiveHeldId(null);
+  }
+
   const handleFinishRef = useRef(null);
 
   async function handleFinish(shouldPrint) {
@@ -392,18 +493,12 @@ export default function PosSaleModal({
         if (adjusted) order = adjusted;
       }
 
-      setCart({});
-      setItemDiscounts({});
-      setCustomerName('');
-      setShowCustomerInput(false);
-      setCashReceived('');
-      setDiscountReais('');
-      setDiscountPercent('');
-      setExtraFeeReais('');
-      setShowDiscountModal(false);
-      setDiscountItemKey(null);
-      setNotes('');
-      setCodeQuery('');
+      if (activeHeldId) {
+        const nextHeld = removeHeldOrder(activeHeldId);
+        setHeldOrders(nextHeld);
+        onHeldChange?.(nextHeld.length);
+      }
+      resetCurrentDraft();
       onClose();
       onCreatedAndPrint?.(order, shouldPrint);
     } catch (err) {
@@ -546,27 +641,164 @@ export default function PosSaleModal({
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overflow-hidden overscroll-none">
       <div className="bg-white w-full max-w-5xl h-[92vh] max-h-[760px] rounded-2xl shadow-2xl border border-[#D8C5B0] flex flex-col overflow-hidden animate-fade-up">
-        {/* Barra de título estilo Consumer */}
-        <div className="px-4 py-2.5 bg-[#2B2B2B] text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            <span>{viewMode === 'payment' ? 'Pagamento — Pedido no Caixa' : 'Pedido no Caixa'}</span>
+        {/* Barra de título estilo Consumer + acesso rápido à aba Em Espera */}
+        <div className="px-4 py-2.5 bg-[#2B2B2B] text-white flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 text-sm font-bold">
+            <span>
+              {viewMode === 'payment'
+                ? 'Pagamento — Pedido no Caixa'
+                : viewMode === 'held'
+                ? 'Pedidos em Espera (Standby)'
+                : 'Pedido no Caixa'}
+            </span>
             <span className="text-[11px] font-normal text-stone-300 hidden sm:inline">
               • {promo.active ? 'Preço promocional ativo' : 'Preço normal'}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg hover:bg-white/15 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setViewMode((v) => (v === 'held' ? 'consumer' : 'held'))}
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
+                viewMode === 'held'
+                  ? 'bg-[#F4B942] text-[#2B150B]'
+                  : heldOrders.length > 0
+                  ? 'bg-amber-500/25 text-amber-200 border border-amber-400/40 hover:bg-amber-500/35'
+                  : 'bg-white/10 text-stone-300 hover:bg-white/20'
+              }`}
+            >
+              <PauseCircle className="w-3.5 h-3.5" />
+              <span>Em Espera ({heldOrders.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded-lg hover:bg-white/15 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* ================================================================= */}
-        {/* TELA DE PAGAMENTO EM 3 COLUNAS — IGUAL À FOTO 3 DO CONSUMER!       */}
+        {/* ABA EM ESPERA / STANDBY (CARRINHOS SALVOS SEM BAIXAR ESTOQUE)     */}
         {/* ================================================================= */}
-        {viewMode === 'payment' ? (
+        {viewMode === 'held' ? (
+          <>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 bg-[#FBF3E7] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[#3A2218]">
+                    Pedidos em Espera / Standby ({heldOrders.length})
+                  </h3>
+                  <p className="text-xs text-[#7A5948]">
+                    Rascunhos pausados enquanto o cliente decide ou busca pagamento — não entram no caixa nem descontam estoque até finalizar.
+                  </p>
+                </div>
+                {heldOrders.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllHeld}
+                    className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Limpar todos</span>
+                  </button>
+                )}
+              </div>
+
+              {heldOrders.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-[#EBDCCB] py-14 px-6 text-center space-y-2">
+                  <PauseCircle className="w-10 h-10 text-[#C9B39B] mx-auto" />
+                  <p className="font-bold text-sm text-[#3A2218]">
+                    Nenhum pedido em espera no momento.
+                  </p>
+                  <p className="text-xs text-[#7A5948]">
+                    Quando precisar pausar uma venda para atender o próximo cliente, clique em{' '}
+                    <strong>Em Espera</strong> no rodapé do PDV.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {heldOrders.map((h) => (
+                    <div
+                      key={h.id}
+                      className="bg-white rounded-2xl border-2 border-amber-300 p-4 flex flex-col justify-between gap-3 shadow-xs"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-extrabold text-sm text-[#3A2218] truncate">
+                            ⏸️ {h.customerName}
+                          </span>
+                          <span className="font-mono font-black text-base text-[#9B2B1B]">
+                            {formatBRL(h.totalPreview)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#7A5948]">
+                          Pausado às {formatTimeBR(h.savedAt)} • {h.itemCount}{' '}
+                          {h.itemCount === 1 ? 'item' : 'itens'}
+                        </p>
+                        <div className="text-xs text-[#4E3427] space-y-0.5 pt-1">
+                          {Object.values(h.cart || {}).map((entry, idx) => {
+                            const p = prodMap[entry.productId];
+                            return (
+                              <div key={idx} className="truncate font-semibold">
+                                • {entry.qty}x {p?.name || 'Produto'}
+                                {entry.flavor ? ` (${entry.flavor})` : ''}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {h.notes && (
+                          <p className="text-[11px] font-bold bg-amber-50 text-amber-950 px-2 py-1 rounded">
+                            📝 {h.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#F3E9DC]">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHeld(h.id)}
+                          className="py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Excluir</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleResumeHeld(h)}
+                          className="col-span-2 py-2 rounded-xl bg-[#1E8E4E] hover:bg-[#17743F] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>Retomar no PDV</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="px-4 py-3 bg-[#F7F7F7] border-t border-stone-200 flex items-center justify-between shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('consumer')}
+                className="px-4 py-2 rounded-lg bg-[#3A2218] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Voltar ao PDV</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-lg bg-white border border-stone-300 text-stone-700 text-xs font-bold cursor-pointer"
+              >
+                Fechar janela
+              </button>
+            </div>
+          </>
+        ) : viewMode === 'payment' ? (
           <>
             <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 md:grid-cols-12 bg-[#F4F4F4]">
               {/* Coluna 1: Conferir Itens (com botão direito / % para desconto individual!) + Dividir */}
@@ -821,24 +1053,43 @@ export default function PosSaleModal({
               </div>
             </div>
 
-            {/* Rodapé da tela de Pagamento — igual Foto 3 do Consumer */}
+            {/* Rodapé da tela de Pagamento — com Voltar, Em Espera e Cancelar */}
             <div className="px-4 py-3 bg-[#F7F7F7] border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setShowDiscountModal(true)}
-                  className="px-3.5 py-2.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Percent className="w-4 h-4" />
-                  <span>Taxas e Descontos (F10)</span>
+                  <span>Descontos (F10)</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('consumer')}
-                  className="px-3.5 py-2.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-stone-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-2.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-stone-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Voltar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePutOnHold}
+                  disabled={cartItems.length === 0}
+                  className="px-3 py-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  title="Pausar este pedido em espera para atender o próximo cliente"
+                >
+                  <PauseCircle className="w-4 h-4" />
+                  <span>Em Espera</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelAndDiscard}
+                  className="px-3 py-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                  title="Cancelar e limpar todos os itens deste pedido"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Cancelar</span>
                 </button>
               </div>
 
@@ -847,16 +1098,16 @@ export default function PosSaleModal({
                   type="button"
                   disabled={submitting || cartItems.length === 0}
                   onClick={() => handleFinish(false)}
-                  className="px-4 py-2.5 rounded-lg bg-stone-800 hover:bg-stone-900 disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2.5 rounded-lg bg-stone-800 hover:bg-stone-900 disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
-                  <span>Salvar s/ imprimir (F7)</span>
+                  <span>Sem imprimir (F7)</span>
                 </button>
                 <button
                   type="button"
                   disabled={submitting || cartItems.length === 0}
                   onClick={() => handleFinish(true)}
-                  className="px-6 py-2.5 rounded-lg bg-[#1E8E4E] hover:bg-[#17743F] disabled:opacity-45 text-white text-sm font-extrabold flex items-center gap-2 shadow cursor-pointer"
+                  className="px-5 py-2.5 rounded-lg bg-[#1E8E4E] hover:bg-[#17743F] disabled:opacity-45 text-white text-sm font-extrabold flex items-center gap-2 shadow cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>{submitting ? 'Salvando...' : 'Finalizar e Imprimir (F6)'}</span>
@@ -1158,11 +1409,11 @@ export default function PosSaleModal({
 
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="py-2 px-3 rounded-lg hover:bg-stone-200 text-stone-700 text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+                  onClick={handleCancelAndDiscard}
+                  className="py-2 px-3 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-extrabold flex items-center gap-2 cursor-pointer"
                 >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Cancelar (ESC)</span>
+                  <Trash2 className="w-4 h-4" />
+                  <span>Cancelar Pedido</span>
                 </button>
               </aside>
 
@@ -1366,16 +1617,35 @@ export default function PosSaleModal({
                   </div>
                 )}
 
-                <div className="px-4 py-3 bg-[#F7F7F7] border-t border-stone-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                  <div className="flex items-center gap-2">
+                <div className="px-4 py-3 bg-[#F7F7F7] border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       disabled={submitting || cartItems.length === 0}
                       onClick={() => handleFinish(true)}
-                      className="px-4 py-2.5 rounded-lg bg-white hover:bg-stone-100 disabled:opacity-45 border border-stone-300 text-stone-800 text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+                      className="px-3 py-2.5 rounded-lg bg-white hover:bg-stone-100 disabled:opacity-45 border border-stone-300 text-stone-800 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
                       <span>Imprimir (F6)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cartItems.length === 0}
+                      onClick={handlePutOnHold}
+                      className="px-3 py-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-40 border border-amber-300 text-amber-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                      title="Deixar este pedido em espera (standby) para retomar depois"
+                    >
+                      <PauseCircle className="w-4 h-4" />
+                      <span>Em Espera</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCancelAndDiscard}
+                      className="px-3 py-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                      title="Cancelar e apagar todos os itens do pedido"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Cancelar</span>
                     </button>
                     {viewMode === 'browse' && (
                       <button
@@ -1384,7 +1654,7 @@ export default function PosSaleModal({
                         className="px-3 py-2.5 rounded-lg bg-white border border-stone-300 text-stone-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                       >
                         <LayoutGrid className="w-3.5 h-3.5" />
-                        <span>Ver Comanda ({cartItems.reduce((s, i) => s + i.qty, 0)})</span>
+                        <span>Comanda ({cartItems.reduce((s, i) => s + i.qty, 0)})</span>
                       </button>
                     )}
                   </div>

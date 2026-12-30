@@ -890,6 +890,68 @@ export function markOrderNotified(orderId) {
   return { ...map };
 }
 
+// ============================================================================
+// PEDIDOS EM ESPERA / STANDBY NO PDV (RASCUNHOS SEM BAIXAR ESTOQUE)
+// ============================================================================
+const HELD_ORDERS_PREFIX = 'casinha_de_vo_held_orders_';
+
+export function getHeldOrders() {
+  const key = `${HELD_ORDERS_PREFIX}${getBahiaParts().dateStr}`;
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHeldOrder(draft) {
+  const key = `${HELD_ORDERS_PREFIX}${getBahiaParts().dateStr}`;
+  const list = getHeldOrders();
+  const entry = {
+    id: draft.id || `hold-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    customerName: draft.customerName || 'Cliente em Espera',
+    notes: draft.notes || '',
+    cart: draft.cart || {},
+    itemDiscounts: draft.itemDiscounts || {},
+    discountReais: draft.discountReais || '',
+    discountPercent: draft.discountPercent || '',
+    extraFeeReais: draft.extraFeeReais || '',
+    itemCount: draft.itemCount || 0,
+    totalPreview: draft.totalPreview || 0,
+    savedAt: new Date().toISOString(),
+  };
+  const next = [entry, ...list.filter((h) => h.id !== entry.id)];
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function removeHeldOrder(id) {
+  const key = `${HELD_ORDERS_PREFIX}${getBahiaParts().dateStr}`;
+  const next = getHeldOrders().filter((h) => h.id !== id);
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function clearHeldOrders() {
+  const key = `${HELD_ORDERS_PREFIX}${getBahiaParts().dateStr}`;
+  try {
+    localStorage.setItem(key, JSON.stringify([]));
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
 export async function incrementPrintCount(orderId) {
   const nowIso = new Date().toISOString();
   if (!isSupabaseConfigured) {

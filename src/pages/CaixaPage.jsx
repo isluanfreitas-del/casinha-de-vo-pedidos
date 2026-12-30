@@ -37,6 +37,7 @@ import {
   fetchStoreBundle,
   fetchTodayOrders,
   getCaixaLocalPrefs,
+  getHeldOrders,
   getNotifiedOrdersMap,
   getTodayCashSession,
   incrementPrintCount,
@@ -141,6 +142,8 @@ export default function CaixaPage() {
   // Modais e Impressão
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [posOpen, setPosOpen] = useState(false);
+  const [posInitialView, setPosInitialView] = useState('consumer');
+  const [heldCount, setHeldCount] = useState(() => getHeldOrders().length);
   const [cashSession, setCashSession] = useState(() => getTodayCashSession());
   const [cashModalOpen, setCashModalOpen] = useState(false);
   const [printJob, setPrintJob] = useState(null); // { order, isReprint }
@@ -437,6 +440,7 @@ export default function CaixaPage() {
       // Bloqueia F5 de recarregar a página e abre o PDV (Venda Balcão)
       if (e.key === 'F5') {
         e.preventDefault();
+        setPosInitialView('consumer');
         setPosOpen(true);
         return;
       }
@@ -777,13 +781,31 @@ export default function CaixaPage() {
 
               <button
                 type="button"
-                onClick={() => setPosOpen(true)}
+                onClick={() => {
+                  setPosInitialView('consumer');
+                  setPosOpen(true);
+                }}
                 className="px-3.5 py-2 rounded-xl bg-[#F28C28] hover:bg-[#DF7C1D] text-[#2B150B] font-extrabold text-xs flex items-center gap-1.5 shadow cursor-pointer"
                 title="Atalho: F5"
               >
                 <Store className="w-4 h-4" />
                 <span>+ Venda Balcão (F5)</span>
               </button>
+
+              {heldCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPosInitialView('held');
+                    setPosOpen(true);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#2B150B] font-extrabold text-xs flex items-center gap-1.5 shadow cursor-pointer"
+                  title="Ver pedidos pausados em espera (standby)"
+                >
+                  <PauseCircle className="w-4 h-4" />
+                  <span>Em Espera ({heldCount})</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1457,13 +1479,15 @@ export default function CaixaPage() {
         }}
       />
 
-      {/* Modal de Venda Presencial (F2) */}
+      {/* Modal de Venda Presencial (F5) */}
       <PosSaleModal
         open={posOpen}
+        initialView={posInitialView}
         onClose={() => setPosOpen(false)}
         products={products}
         pools={pools}
         settings={settings}
+        onHeldChange={setHeldCount}
         onCreatedAndPrint={async (order, shouldPrint) => {
           await loadAll();
           if (shouldPrint) {
