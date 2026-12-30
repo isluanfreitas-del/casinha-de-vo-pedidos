@@ -17,6 +17,7 @@ import {
 import {
   fetchStoreBundle,
   createOrderAtomic,
+  parseProductMeta,
   subscribeRealtime,
 } from '../lib/store';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -106,7 +107,7 @@ export default function MenuPage() {
   const promo = useMemo(() => getPromoStatus(settings, now), [settings, now]);
 
   const activeProducts = useMemo(
-    () => products.filter((p) => p.is_active),
+    () => products.filter((p) => p.is_active && !parseProductMeta(p).balcaoOnly),
     [products]
   );
 
@@ -557,9 +558,9 @@ export default function MenuPage() {
                           <h3 className="font-bold text-[15px] text-[#3A2218] leading-snug">
                             {prod.name}
                           </h3>
-                          {prod.description && (
+                          {parseProductMeta(prod).cleanDescription && (
                             <p className="text-xs text-[#7A5948] mt-0.5 line-clamp-2">
-                              {prod.description}
+                              {parseProductMeta(prod).cleanDescription}
                             </p>
                           )}
 

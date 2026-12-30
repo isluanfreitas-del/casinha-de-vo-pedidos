@@ -796,8 +796,33 @@ export function setProductCode(productId, code) {
   return map;
 }
 
+export function parseProductMeta(product) {
+  const rawDesc = String(product?.description || '');
+  const balcaoOnly = /\[SO_BALCAO\]/i.test(rawDesc);
+  const codeMatch = rawDesc.match(/\[COD:([^\]]+)\]/i);
+  const cloudCode = codeMatch ? codeMatch[1].trim() : '';
+  const cleanDescription = rawDesc
+    .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
+    .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
+    .trim();
+  return { balcaoOnly, cloudCode, cleanDescription };
+}
+
+export function encodeProductDescription(cleanDesc, { balcaoOnly = false, code = '' } = {}) {
+  const base = String(cleanDesc || '')
+    .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
+    .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
+    .trim();
+  const tags = [];
+  if (balcaoOnly) tags.push('[SO_BALCAO]');
+  if (String(code || '').trim()) tags.push(`[COD:${String(code).trim()}]`);
+  return [base, ...tags].filter(Boolean).join(' ').trim();
+}
+
 export function getProductCode(product, customMap = null) {
   if (!product) return '';
+  const meta = parseProductMeta(product);
+  if (meta.cloudCode) return meta.cloudCode;
   const map = customMap || getProductCodesMap();
   if (Object.prototype.hasOwnProperty.call(map, product.id)) {
     return map[product.id] || '';

@@ -10,12 +10,16 @@ import {
   Check,
   ChefHat,
   Store,
+  Search,
+  Globe,
 } from 'lucide-react';
 import {
   createStockPool,
   deleteProduct,
+  encodeProductDescription,
   getProductCode,
   getProductCodesMap,
+  parseProductMeta,
   quickUpdateProduct,
   saveProduct,
   setProductCode,
@@ -26,6 +30,7 @@ import { formatBRL } from '../lib/format';
 const EMPTY_FORM = {
   id: null,
   custom_code: '',
+  balcao_only: false,
   name: '',
   description: '',
   category: 'Pastéis',
@@ -45,6 +50,8 @@ const EMPTY_FORM = {
 export default function StockManagerTab({ products, pools, onRefresh }) {
   const [editing, setEditing] = useState(null);
   const [codesMap, setCodesMap] = useState(() => getProductCodesMap());
+  const [searchTerm, setSearchTerm] = useState('');
+  const [catFilter, setCatFilter] = useState('Todas');
   const [saving, setSaving] = useState(false);
   const [newPoolName, setNewPoolName] = useState('');
   const [newPoolQty, setNewPoolQty] = useState(20);
@@ -79,13 +86,26 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     onRefresh();
   }
 
+  async function toggleBalcaoOnly(prod) {
+    const meta = parseProductMeta(prod);
+    const code = getProductCode(prod, codesMap);
+    const nextDesc = encodeProductDescription(meta.cleanDescription, {
+      balcaoOnly: !meta.balcaoOnly,
+      code,
+    });
+    await quickUpdateProduct(prod.id, { description: nextDesc });
+    onRefresh();
+  }
+
   function openEditModal(prod) {
+    const meta = parseProductMeta(prod);
     setEditing({
       id: prod.id,
       isDuplicate: false,
       custom_code: getProductCode(prod, codesMap),
+      balcao_only: meta.balcaoOnly,
       name: prod.name,
-      description: prod.description || '',
+      description: meta.cleanDescription,
       category: prod.category,
       emoji: prod.emoji || '🍽️',
       normal_price: String(prod.normal_price),
@@ -102,12 +122,14 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
   }
 
   function openDuplicateModal(prod) {
+    const meta = parseProductMeta(prod);
     setEditing({
       id: null,
       isDuplicate: true,
       custom_code: '',
+      balcao_only: meta.balcaoOnly,
       name: `${prod.name} (Cópia)`,
-      description: prod.description || '',
+      description: meta.cleanDescription,
       category: prod.category,
       emoji: prod.emoji || '🍽️',
       normal_price: String(prod.normal_price),
@@ -128,8 +150,13 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     if (!editing?.name?.trim()) return;
     setSaving(true);
     try {
+      const encodedDesc = encodeProductDescription(editing.description, {
+        balcaoOnly: Boolean(editing.balcao_only),
+        code: editing.custom_code,
+      });
       const saved = await saveProduct({
         ...editing,
+        description: encodedDesc,
         normal_price: Number(String(editing.normal_price).replace(',', '.')) || 0,
         promo_price: Number(String(editing.promo_price).replace(',', '.')) || 0,
         stock_qty: Number(editing.stock_qty) || 0,
@@ -167,9 +194,26 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     onRefresh();
   }
 
+  const allCategories = ['Todas'];
+  for (const p of products) {
+    if (!allCategories.includes(p.category)) allCategories.push(p.category);
+  }
+
+  const filteredProducts = products.filter((p) => {
+    const matchCat = catFilter === 'Todas' || p.category === catFilter;
+    const q = searchTerm.trim().toLowerCase();
+    const code = getProductCode(p, codesMap).toLowerCase();
+    const matchSearch =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.category.toLowerCase().includes(q) ||
+      code.includes(q);
+    return matchCat && matchSearch;
+  });
+
   const grouped = [];
   const catMap = {};
-  for (const p of products) {
+  for (const p of filteredProducts) {
     if (!catMap[p.category]) {
       catMap[p.category] = [];
       grouped.push({ category: p.category, items: catMap[p.category] });
@@ -282,29 +326,83 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
         </div>
       </section>
 
-      {/* Cabeçalho Produtos + Novo Produto */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-display text-lg font-bold text-[#3A2218]">
-            Cardápio & Controle de Estoque da Noite
-          </h3>
-          <p className="text-xs text-[#7A5948]">
-            Altere quantidades, preços ou adicione novos itens na hora — reflete ao vivo no celular dos alunos.
-          </p>
+      {/* Cabeçalho Produtos + Busca Estilo Consumer + Novo Produto */}
+      <div className="bg-white rounded-2xl border border-[#EBDCCB] p-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#3A2218]">
+              Produtos & Controle de Estoque ({filteredProducts.length} itens)
+            </h3>
+            <p className="text-xs text-[#7A5948]">
+              Controle pastéis, beijus, bebidas e também itens de bomboniere (bala, Trident, Baton) com modo <strong>Só Balcão (PDV)</strong>.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setEditing({
+                  ...EMPTY_FORM,
+                  category: 'Bomboniere',
+                  emoji: '🍬',
+                  prep_station: 'balcao',
+                  balcao_only: true,
+                  normal_price: '2.50',
+                  promo_price: '2.50',
+                  stock_mode: 'individual',
+                  stock_qty: 30,
+                  stock_pool_id: pools[0]?.id || '',
+                })
+              }
+              className="px-3.5 py-2.5 rounded-xl bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#3A2218] border border-[#DFCBB4] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>🍬 + Item Só Balcão (Bala/Doce)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setEditing({
+                  ...EMPTY_FORM,
+                  stock_pool_id: pools[0]?.id || '',
+                })
+              }
+              className="px-4 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Novo Produto</span>
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            setEditing({
-              ...EMPTY_FORM,
-              stock_pool_id: pools[0]?.id || '',
-            })
-          }
-          className="px-4 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Novo Produto</span>
-        </button>
+
+        {/* Barra de pesquisa estilo Consumer */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-[#9C8272] absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Pesquisar por nome, categoria ou código PDV (ex: 11z, trident, pastel)..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#DFCBB4] bg-[#FFFBF5] text-xs font-semibold focus:outline-none focus:border-[#9B2B1B]"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {allCategories.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCatFilter(c)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+                  catFilter === c
+                    ? 'bg-[#3A2218] text-white'
+                    : 'bg-[#FBF3E7] text-[#5C3D2E] hover:bg-[#EFE2D2]'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Lista por Categoria */}
@@ -418,6 +516,30 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                       }`}
                     >
                       {prod.is_available ? '🟢 Disponível' : '🔴 Esgotado'}
+                    </button>
+
+                    {/* Alternar Online + Balcão vs Só Balcão (PDV) */}
+                    <button
+                      type="button"
+                      onClick={() => toggleBalcaoOnly(prod)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                        parseProductMeta(prod).balcaoOnly
+                          ? 'bg-purple-100 text-purple-900 border border-purple-300'
+                          : 'bg-sky-50 text-sky-900 border border-sky-200'
+                      }`}
+                      title="Clique para alternar entre aparecer no link online ou vender somente no balcão (PDV)"
+                    >
+                      {parseProductMeta(prod).balcaoOnly ? (
+                        <>
+                          <Store className="w-3 h-3" />
+                          <span>Só Balcão</span>
+                        </>
+                      ) : (
+                        <>
+                          <Globe className="w-3 h-3" />
+                          <span>Online+PDV</span>
+                        </>
+                      )}
                     </button>
 
                     {/* Ocultar/Mostrar */}
@@ -547,6 +669,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                     <option value="Beijus" />
                     <option value="Salgados" />
                     <option value="Doces" />
+                    <option value="Bomboniere" />
                     <option value="Cafés" />
                     <option value="Bebidas" />
                   </datalist>
@@ -648,6 +771,23 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
                 />
               </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-purple-50 border border-purple-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editing.balcao_only)}
+                  onChange={(e) => setEditing({ ...editing, balcao_only: e.target.checked })}
+                  className="mt-0.5 w-4 h-4 accent-purple-700"
+                />
+                <div className="text-xs">
+                  <div className="font-extrabold text-purple-950">
+                    Vender somente no Balcão / PDV (ocultar do cardápio online)
+                  </div>
+                  <div className="text-purple-800/80">
+                    Ideal para controlar estoque de bala, Trident, Baton, água e itens avulsos só no seu caixa.
+                  </div>
+                </div>
+              </label>
 
               <div className="pt-2 flex justify-end gap-2">
                 <button
