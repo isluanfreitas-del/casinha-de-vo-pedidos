@@ -238,22 +238,22 @@ export default function CashRegisterModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-hidden overscroll-none">
-      <div className="bg-white w-full max-w-5xl max-h-[94vh] rounded-3xl shadow-2xl border border-[#E5D3BE] flex flex-col overflow-hidden animate-fade-up">
-        {/* Barra superior estilo Consumer */}
-        <div className="px-5 py-3.5 bg-[#3A2218] text-[#FFF8EF] flex items-center justify-between shrink-0">
+    <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden overscroll-none">
+      <div className="bg-white w-full max-w-5xl max-h-[94vh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-fade-up">
+        {/* Barra superior Liquid Glass */}
+        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <Wallet className="w-5 h-5 text-[#F4B942]" />
-            <h2 className="font-display text-lg font-bold">
+            <Wallet className="w-5 h-5 text-amber-400" />
+            <h2 className="text-base font-bold tracking-tight">
               Caixa de {(settings?.store_name || 'CASINHA DE VÓ').toUpperCase()}
             </h2>
           </div>
           <div className="flex items-center gap-3">
             <span
-              className={`text-xs font-extrabold px-2.5 py-1 rounded-full ${
+              className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
                 session?.isOpen
-                  ? 'bg-emerald-500/25 text-emerald-200'
-                  : 'bg-red-500/25 text-red-200'
+                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                  : 'bg-rose-500/20 text-rose-200 border border-rose-400/30'
               }`}
             >
               {session?.isOpen
@@ -270,27 +270,27 @@ export default function CashRegisterModal({
           </div>
         </div>
 
-        {/* Corpo em 3 áreas (igual ao Consumer: Lateral | Movimentação | Resumo) */}
+        {/* Corpo em 3 áreas */}
         <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
           {/* Coluna 1: Status + Saldo Inicial + Observação + Abrir/Fechar */}
           <form
             onSubmit={handleOpenClick}
-            className="lg:col-span-4 bg-[#FBF3E7] border-b lg:border-b-0 lg:border-r border-[#EBDCCB] p-5 space-y-4"
+            className="lg:col-span-4 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 p-5 space-y-4"
           >
             <div
-              className={`w-full py-2.5 px-4 rounded-xl text-center font-extrabold text-sm tracking-wide text-white shadow-xs ${
-                session?.isOpen ? 'bg-emerald-600' : 'bg-[#D9303E]'
+              className={`w-full py-2.5 px-4 rounded-xl text-center font-bold text-sm tracking-wide text-white shadow-xs ${
+                session?.isOpen ? 'bg-emerald-600' : 'bg-rose-600'
               }`}
             >
               {session?.isOpen ? 'Caixa Aberto' : 'Caixa Fechado'}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#3A2218] mb-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Saldo inicial (dinheiro):
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-2.5 text-sm font-bold text-[#7A5948]">
+                <span className="absolute left-3 top-2.5 text-sm font-semibold text-slate-400">
                   R$
                 </span>
                 <input
@@ -301,7 +301,7 @@ export default function CashRegisterModal({
                   onFocus={(e) => e.target.select()}
                   value={openingInput}
                   onChange={(e) => setOpeningInput(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#DFCBB4] bg-white text-right font-mono text-lg font-extrabold text-[#3A2218] focus:outline-none focus:border-[#9B2B1B]"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-right font-mono text-lg font-bold text-slate-900 focus:outline-none focus:border-slate-400"
                 />
               </div>
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -310,7 +310,7 @@ export default function CashRegisterModal({
                     key={v}
                     type="button"
                     onClick={() => setOpeningInput(v.toFixed(2))}
-                    className="px-2 py-1 rounded-lg bg-white border border-[#E5D3BE] hover:border-[#9B2B1B] text-[11px] font-bold text-[#5C3D2E] cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-400 text-[11px] font-semibold text-slate-600 cursor-pointer"
                   >
                     R$ {v}
                   </button>

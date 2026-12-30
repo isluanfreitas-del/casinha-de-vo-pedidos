@@ -30,6 +30,12 @@ import {
   ExternalLink,
   Ban,
   Wallet,
+  Smartphone,
+  FileText,
+  Archive,
+  Play,
+  UtensilsCrossed,
+  CupSoda,
 } from 'lucide-react';
 import {
   archiveClosedRegister,
@@ -669,8 +675,11 @@ export default function CaixaPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FBF3E7] flex items-center justify-center">
-        <p className="font-display font-bold text-[#3A2218]">Carregando Central do Caixa...</p>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
+          <div className="w-4 h-4 rounded-full border-2 border-slate-900 border-t-transparent animate-spin" />
+          <p className="font-semibold text-sm text-slate-700">Carregando Central do Caixa...</p>
+        </div>
       </div>
     );
   }
@@ -678,26 +687,26 @@ export default function CaixaPage() {
   // Tela de PIN de acesso ao Caixa
   if (!unlocked) {
     return (
-      <div className="min-h-screen bg-[#FBF3E7] flex items-center justify-center p-4">
+      <div className="min-h-screen flex items-center justify-center p-4">
         <form
           onSubmit={handleUnlockSubmit}
-          className="bg-white rounded-3xl p-7 max-w-sm w-full border border-[#EBDCCB] shadow-xl text-center space-y-4"
+          className="glass-card rounded-3xl p-8 max-w-sm w-full text-center space-y-5 shadow-2xl"
         >
           <img
             src="/logo.jpg"
             alt="Casinha de Vó"
-            className="w-20 h-20 rounded-full mx-auto border-4 border-[#F28C28] object-cover"
+            className="w-20 h-20 rounded-2xl mx-auto ring-1 ring-slate-900/10 shadow-md object-cover"
           />
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-[#3A2218]">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Central do Caixa
             </h1>
-            <p className="text-xs text-[#7A5948] mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Digite o PIN da equipe para entrar e ativar os alertas sonoros
             </p>
           </div>
           <div className="relative">
-            <Lock className="w-4 h-4 text-[#9C8272] absolute left-3.5 top-3.5" />
+            <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
             <input
               type="password"
               inputMode="numeric"
@@ -705,17 +714,17 @@ export default function CaixaPage() {
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
               placeholder="Digite o PIN de acesso"
-              className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#DFCBB4] text-center font-mono text-lg font-bold tracking-widest focus:outline-none focus:border-[#9B2B1B]"
+              className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-center font-mono text-lg font-bold tracking-widest text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
             />
           </div>
-          {pinError && <p className="text-xs font-bold text-red-600">{pinError}</p>}
+          {pinError && <p className="text-xs font-semibold text-red-600">{pinError}</p>}
           <button
             type="submit"
-            className="w-full py-3.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white font-extrabold text-sm cursor-pointer shadow-md"
+            className="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm cursor-pointer shadow-md transition"
           >
             Entrar e Ativar Alertas Sonoros
           </button>
-          <Link to="/" className="block text-xs font-semibold text-[#7A5948] underline">
+          <Link to="/" className="block text-xs font-medium text-slate-500 hover:text-slate-800 underline">
             Voltar ao cardápio público
           </Link>
         </form>
@@ -733,37 +742,37 @@ export default function CaixaPage() {
         isReprint={Boolean(printJob?.isReprint)}
       />
 
-      <div id="app-root" className="min-h-screen bg-[#F6EFE6] text-[#3A2218] flex flex-col">
+      <div id="app-root" className="min-h-screen text-slate-900 flex flex-col">
         {/* Banner de Alerta de Queda de Internet */}
         {!isOnline && (
-          <div className="bg-red-600 text-white px-4 py-2.5 text-center text-sm font-extrabold flex items-center justify-center gap-2 animate-pulse">
+          <div className="bg-red-600 text-white px-4 py-2.5 text-center text-sm font-semibold flex items-center justify-center gap-2 animate-pulse">
             <WifiOff className="w-5 h-5" />
             <span>ATENÇÃO: Sem conexão com a internet! Os pedidos online não estão atualizando.</span>
           </div>
         )}
 
-        {/* Top Bar Operacional */}
-        <header className="bg-[#3A2218] text-[#FFF8EF] px-4 py-3 shadow-md sticky top-0 z-30">
+        {/* Top Bar Operacional — Liquid Glass 2026 */}
+        <header className="glass-header text-white px-4 py-3 sticky top-0 z-30">
           <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
             {/* Marca + Status */}
             <div className="flex items-center gap-3">
               <img
                 src="/logo.jpg"
                 alt="Casinha de Vó"
-                className="w-10 h-10 rounded-full border-2 border-[#F4B942] object-cover"
+                className="w-10 h-10 rounded-xl ring-1 ring-white/20 shadow-sm object-cover"
               />
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="font-display text-lg font-extrabold leading-none">
+                  <h1 className="text-base font-bold tracking-tight leading-none text-white">
                     Casinha de Vó — Caixa
                   </h1>
                   <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
                       !isOnline
-                        ? 'bg-red-500/30 text-red-200'
+                        ? 'bg-red-500/20 text-red-200 border-red-400/30'
                         : realtimeStatus === 'SUBSCRIBED'
-                        ? 'bg-emerald-500/25 text-emerald-200'
-                        : 'bg-amber-500/25 text-amber-200'
+                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30'
+                        : 'bg-amber-500/20 text-amber-200 border-amber-400/30'
                     }`}
                   >
                     <Wifi className="w-3 h-3" />
@@ -776,7 +785,7 @@ export default function CaixaPage() {
                       : 'Conectando...'}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#FCE4C4]/75 mt-0.5 font-mono">
+                <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
                   {new Date(nowMs).toLocaleTimeString('pt-BR', {
                     timeZone: 'America/Bahia',
                     hour: '2-digit',
@@ -788,20 +797,20 @@ export default function CaixaPage() {
               </div>
             </div>
 
-            {/* Ações Críticas (sempre acessíveis em 1 clique) */}
+            {/* Ações Críticas */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setCashModalOpen(true)}
-                className={`px-3.5 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1.5 shadow cursor-pointer transition ${
+                className={`px-3.5 py-2 rounded-xl font-semibold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer transition ${
                   cashSession?.isOpen
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                    : 'bg-[#D9303E] hover:bg-[#B82430] text-white animate-pulse'
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    : 'bg-rose-600 hover:bg-rose-500 text-white'
                 }`}
                 title="Abrir ou Fechar Caixa do dia"
               >
                 <Wallet className="w-4 h-4" />
-                <span>
+                <span className="tabular-nums">
                   {cashSession?.isOpen
                     ? `Caixa Aberto (${formatBRL(cashSession.openingCash)})`
                     : 'Abrir Caixa'}
@@ -814,7 +823,7 @@ export default function CaixaPage() {
                   setPosInitialView('consumer');
                   setPosOpen(true);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[#F28C28] hover:bg-[#DF7C1D] text-[#2B150B] font-extrabold text-xs flex items-center gap-1.5 shadow cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer transition"
                 title="Atalho: F5"
               >
                 <Store className="w-4 h-4" />
@@ -828,7 +837,7 @@ export default function CaixaPage() {
                     setPosInitialView('held');
                     setPosOpen(true);
                   }}
-                  className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#2B150B] font-extrabold text-xs flex items-center gap-1.5 shadow cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                   title="Ver pedidos pausados em espera (standby)"
                 >
                   <PauseCircle className="w-4 h-4" />
@@ -839,10 +848,10 @@ export default function CaixaPage() {
               <button
                 type="button"
                 onClick={handleTogglePause}
-                className={`px-3.5 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition ${
+                className={`px-3 py-2 rounded-xl font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition border ${
                   settings?.orders_paused
-                    ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
-                    : 'bg-white/10 hover:bg-white/20 text-[#FFF8EF]'
+                    ? 'bg-red-600 hover:bg-red-500 text-white border-red-400/40 animate-pulse'
+                    : 'bg-white/10 hover:bg-white/15 text-slate-100 border-white/10'
                 }`}
               >
                 {settings?.orders_paused ? (
@@ -864,10 +873,10 @@ export default function CaixaPage() {
                   setFocusMode((v) => !v);
                   setActiveTab('kanban');
                 }}
-                className={`px-3.5 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition ${
+                className={`px-3 py-2 rounded-xl font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition border ${
                   focusMode
-                    ? 'bg-[#F4B942] text-[#2B150B]'
-                    : 'bg-white/10 hover:bg-white/20 text-[#FFF8EF]'
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : 'bg-white/10 hover:bg-white/15 text-slate-100 border-white/10'
                 }`}
                 title="Esconde distrações e mostra apenas as colunas de ação"
               >
@@ -886,8 +895,10 @@ export default function CaixaPage() {
                     return next;
                   });
                 }}
-                className={`p-2 rounded-xl cursor-pointer ${
-                  soundEnabled ? 'bg-emerald-600/80 text-white' : 'bg-white/10 text-stone-400'
+                className={`p-2 rounded-xl cursor-pointer border transition ${
+                  soundEnabled
+                    ? 'bg-emerald-600/90 text-white border-emerald-400/30'
+                    : 'bg-white/10 text-slate-400 border-white/10'
                 }`}
                 title={soundEnabled ? 'Alertas sonoros ativados' : 'Alertas sonoros mudos'}
               >
@@ -897,10 +908,10 @@ export default function CaixaPage() {
               <button
                 type="button"
                 onClick={handleCycleVoiceMode}
-                className={`px-2.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
+                className={`px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition border ${
                   caixaPrefs.voiceMode && caixaPrefs.voiceMode !== 'off'
-                    ? 'bg-sky-600 hover:bg-sky-700 text-white'
-                    : 'bg-white/10 hover:bg-white/20 text-stone-300'
+                    ? 'bg-sky-600 hover:bg-sky-500 text-white border-sky-400/30'
+                    : 'bg-white/10 hover:bg-white/15 text-slate-300 border-white/10'
                 }`}
                 title="Alternar anúncio por voz em fila (também configurável em F2)"
               >
@@ -925,39 +936,39 @@ export default function CaixaPage() {
                   <button
                     type="button"
                     onClick={handleCopyKitchenLink}
-                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    title="Copiar link do painel da cozinha (/cozinha) para o celular das meninas"
+                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                    title="Copiar link do painel da cozinha (/cozinha)"
                   >
                     {copiedKitchenLink ? (
-                      <Check className="w-4 h-4 text-[#F4B942]" />
+                      <Check className="w-4 h-4 text-emerald-400" />
                     ) : (
                       <ChefHat className="w-4 h-4" />
                     )}
                     <span className="hidden sm:inline">
-                      {copiedKitchenLink ? 'Link Cozinha copiado!' : 'Link Cozinha'}
+                      {copiedKitchenLink ? 'Copiado!' : 'Link Cozinha'}
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleCopyInvite}
-                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
                     title="Copiar mensagem pronta com o link para o grupo do WhatsApp"
                   >
                     {copiedInvite ? (
-                      <Check className="w-4 h-4 text-[#F4B942]" />
+                      <Check className="w-4 h-4 text-emerald-400" />
                     ) : (
                       <Share2 className="w-4 h-4" />
                     )}
                     <span className="hidden sm:inline">
-                      {copiedInvite ? 'Convite copiado!' : 'Link p/ Grupo'}
+                      {copiedInvite ? 'Copiado!' : 'Link p/ Grupo'}
                     </span>
                   </button>
 
                   <Link
                     to="/"
                     target="_blank"
-                    className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#FFF8EF]"
+                    className="p-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-100 transition"
                     title="Abrir cardápio do cliente em nova aba"
                   >
                     <ExternalLink className="w-4 h-4" />
@@ -968,25 +979,25 @@ export default function CaixaPage() {
           </div>
         </header>
 
-        {/* Sub-barra de Abas + Indicadores (oculta no Modo Foco para zero distração!) */}
+        {/* Sub-barra Liquid Glass de Abas + Indicadores */}
         {!focusMode && (
-          <div className="bg-white border-b border-[#EBDCCB] px-4 py-2.5">
+          <div className="glass-bar px-4 py-2.5 sticky top-[64px] z-20">
             <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
               {/* Abas */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setActiveTab('kanban')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition ${
                     activeTab === 'kanban'
-                      ? 'bg-[#9B2B1B] text-white'
-                      : 'text-[#5C3D2E] hover:bg-[#FBF3E7]'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <LayoutGrid className="w-4 h-4" />
                   <span>Pedidos ao Vivo</span>
                   {colConferir.length > 0 && (
-                    <span className="ml-1 px-1.5 py-0.2 rounded-full bg-amber-300 text-amber-950 text-[10px]">
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px] tabular-nums">
                       {colConferir.length}
                     </span>
                   )}
@@ -994,10 +1005,10 @@ export default function CaixaPage() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('estoque')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition ${
                     activeTab === 'estoque'
-                      ? 'bg-[#9B2B1B] text-white'
-                      : 'text-[#5C3D2E] hover:bg-[#FBF3E7]'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Package className="w-4 h-4" />
@@ -1006,10 +1017,10 @@ export default function CaixaPage() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('fechamento')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition ${
                     activeTab === 'fechamento'
-                      ? 'bg-[#9B2B1B] text-white'
-                      : 'text-[#5C3D2E] hover:bg-[#FBF3E7]'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <BarChart3 className="w-4 h-4" />
@@ -1018,38 +1029,48 @@ export default function CaixaPage() {
               </div>
 
               {/* Resumo rápido + Abrir/Fechar loja */}
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <div className="hidden md:flex items-center gap-3 bg-[#FFF8EF] border border-[#EFE0CE] rounded-xl px-3 py-1.5">
-                  <span>
-                    🟡 Conferir: <strong>{colConferir.length}</strong>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <div className="hidden md:flex items-center gap-3.5 glass-pill rounded-xl px-3.5 py-1.5 tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-slate-600">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                    Conferir: <strong className="text-slate-900">{colConferir.length}</strong>
                   </span>
-                  <span>
-                    🟠 Preparo: <strong>{colPreparing.length}</strong>
+                  <span className="inline-flex items-center gap-1.5 text-slate-600">
+                    <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
+                    Preparo: <strong className="text-slate-900">{colPreparing.length}</strong>
                   </span>
-                  <span>
-                    🟢 Prontos: <strong>{colReady.length}</strong>
+                  <span className="inline-flex items-center gap-1.5 text-slate-600">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                    Prontos: <strong className="text-slate-900">{colReady.length}</strong>
                   </span>
-                  <span className="text-emerald-800 font-extrabold">
-                    💰 {formatBRL(confirmedRevenue)}
+                  <span className="h-3.5 w-px bg-slate-200" />
+                  <span className="inline-flex items-center gap-1 text-emerald-700 font-bold font-mono">
+                    <Wallet className="w-3.5 h-3.5" />
+                    {formatBRL(confirmedRevenue)}
                   </span>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleToggleOpen}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition ${
                     settings?.is_open
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-red-50 text-red-700 border-red-200'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                      : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
                   }`}
                 >
-                  {settings?.is_open ? '🟢 Loja Aberta' : '🔴 Loja Fechada'}
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      settings?.is_open ? 'bg-emerald-500' : 'bg-red-500'
+                    }`}
+                  />
+                  <span>{settings?.is_open ? 'Loja Aberta' : 'Loja Fechada'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => loadAll()}
-                  className="p-2 rounded-xl bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#5C3D2E] cursor-pointer"
+                  className="p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 cursor-pointer transition"
                   title="Atualizar agora"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -1059,10 +1080,10 @@ export default function CaixaPage() {
           </div>
         )}
 
-        {/* Banner estilo Consumer caso o Caixa do dia ainda não tenha sido aberto */}
+        {/* Banner caso o Caixa do dia ainda não tenha sido aberto */}
         {!cashSession?.isOpen && (
-          <div className="bg-[#D9303E] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+          <div className="bg-rose-600 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium">
               <Wallet className="w-4 h-4 shrink-0" />
               <span>
                 Caixa de hoje ainda está fechado — informe o saldo inicial (troco da gaveta) para
@@ -1072,9 +1093,10 @@ export default function CaixaPage() {
             <button
               type="button"
               onClick={() => setCashModalOpen(true)}
-              className="px-3.5 py-1.5 rounded-lg bg-white text-[#B82430] font-extrabold text-xs shadow-xs cursor-pointer hover:bg-red-50"
+              className="px-3.5 py-1.5 rounded-lg bg-white text-rose-700 font-semibold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer hover:bg-rose-50 transition"
             >
-              ▶ Abrir Caixa Agora
+              <Play className="w-3 h-3 fill-current" />
+              <span>Abrir Caixa Agora</span>
             </button>
           </div>
         )}
@@ -1086,42 +1108,45 @@ export default function CaixaPage() {
               {/* Barra de Produção Consolidada da Cozinha + Busca */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {kitchenBatch.length > 0 ? (
-                  <div className="flex-1 min-w-[260px] bg-orange-50 border border-orange-300 rounded-2xl px-4 py-2.5 flex items-center gap-2.5 flex-wrap">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-orange-950 uppercase tracking-wide">
+                  <div className="flex-1 min-w-[260px] bg-orange-50/90 border border-orange-200 rounded-2xl px-4 py-2.5 flex items-center gap-2.5 flex-wrap shadow-xs">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-900 uppercase tracking-wide">
                       <ChefHat className="w-4 h-4 text-orange-600" />
                       Produção na cozinha agora:
                     </span>
                     {kitchenBatch.map(([name, qty]) => (
                       <span
                         key={name}
-                        className="px-2.5 py-0.5 rounded-lg bg-white border border-orange-200 text-xs font-extrabold text-orange-950"
+                        className="px-2.5 py-0.5 rounded-lg bg-white border border-orange-200 text-xs font-bold text-orange-950 tabular-nums"
                       >
                         {qty}x {name}
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <div className="text-xs font-semibold text-[#7A5948]">
-                    🎯 Foque nos cartões <strong className="text-amber-700">Amarelos</strong>{' '}
-                    (conferir Pix) e <strong className="text-emerald-700">Verdes</strong> (entregar).
+                  <div className="text-xs font-medium text-slate-500 flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    <span>
+                      Foque nos cartões <strong className="text-amber-700">Amarelos</strong> (conferir
+                      Pix) e <strong className="text-emerald-700">Verdes</strong> (entregar).
+                    </span>
                   </div>
                 )}
 
                 {!focusMode && (
                   <div className="relative w-full sm:w-64">
-                    <Search className="w-4 h-4 text-[#9C8272] absolute left-3 top-2.5" />
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="Buscar nº ou nome..."
-                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-xs font-semibold focus:outline-none focus:border-[#9B2B1B]"
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white/90 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
                     />
                   </div>
                 )}
               </div>
 
-              {/* KANBAN POR COR FIXA (TDAH-Friendly) */}
+              {/* KANBAN POR COR FIXA */}
               <div
                 className={`grid grid-cols-1 gap-4 items-start ${
                   focusMode
@@ -1129,13 +1154,14 @@ export default function CaixaPage() {
                     : 'md:grid-cols-2 xl:grid-cols-4'
                 }`}
               >
-                {/* COLUNA 1: AGUARDANDO PIX (Oculta no Modo Foco para zero ruído) */}
+                {/* COLUNA 1: AGUARDANDO PIX */}
                 {!focusMode && (
                   <KanbanColumn
-                    title="⚪ Aguardando Pix"
+                    title="Aguardando Pix"
+                    dotClass="bg-slate-400"
                     subtitle="Cliente ainda pagando — aguarde"
                     count={colAwaiting.length}
-                    headerBg="bg-stone-200/80 text-stone-800 border-stone-300"
+                    headerBg="bg-slate-100/90 text-slate-800 border-slate-200"
                     emptyText="Nenhum cliente aguardando Pix"
                   >
                     {colAwaiting.map((order) => {
@@ -1152,11 +1178,12 @@ export default function CaixaPage() {
                           key={order.id}
                           order={order}
                           nowMs={nowMs}
-                          accentClass="border-l-4 border-l-stone-400 bg-white/85"
+                          accentClass="border-l-4 border-l-slate-400 bg-white/90"
                           onSelect={() => setSelectedOrderId(order.id)}
                           extraBadge={
-                            <span className="text-[11px] font-mono font-bold text-stone-600 bg-stone-100 px-2 py-0.5 rounded">
-                              ⏳ {formatCountdownShort(leftSec)}
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                              <Clock className="w-3 h-3" />
+                              {formatCountdownShort(leftSec)}
                             </span>
                           }
                         />
@@ -1165,12 +1192,13 @@ export default function CaixaPage() {
                   </KanbanColumn>
                 )}
 
-                {/* COLUNA 2: CONFERIR PIX (AMARELO — AÇÃO PRIORITÁRIA!) */}
+                {/* COLUNA 2: CONFERIR PIX (AMARELO) */}
                 <KanbanColumn
-                  title="🟡 Conferir Pix"
+                  title="Conferir Pix"
+                  dotClass="bg-amber-500"
                   subtitle="Cliente informou pagamento — conferir"
                   count={colConferir.length}
-                  headerBg="bg-amber-200 text-amber-950 border-amber-400"
+                  headerBg="bg-amber-100/95 text-amber-950 border-amber-300"
                   emptyText="Nenhum Pix pendente de conferência"
                 >
                   {colConferir.map((order) => {
@@ -1187,18 +1215,20 @@ export default function CaixaPage() {
                         focusMode={focusMode}
                         accentClass={`border-l-4 ${
                           isUrgent
-                            ? 'border-l-red-600 ring-2 ring-red-300 bg-red-50/40'
-                            : 'border-l-amber-500 ring-1 ring-amber-300 bg-amber-50/35'
+                            ? 'border-l-red-600 ring-2 ring-red-200 bg-red-50/40'
+                            : 'border-l-amber-500 ring-1 ring-amber-200 bg-amber-50/30'
                         }`}
                         onSelect={() => setSelectedOrderId(order.id)}
                         extraBadge={
                           order.late_payment_flag ? (
-                            <span className="text-[10px] font-extrabold bg-red-600 text-white px-2 py-0.5 rounded">
-                              ⚠️ PAGO APÓS EXPIRAR
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-md">
+                              <AlertTriangle className="w-3 h-3" />
+                              PAGO APÓS EXPIRAR
                             </span>
                           ) : isUrgent ? (
-                            <span className="text-[10px] font-extrabold bg-red-100 text-red-700 px-2 py-0.5 rounded">
-                              ⏰ {minsWaiting} min esperando
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-md">
+                              <Clock className="w-3 h-3" />
+                              {minsWaiting} min esperando
                             </span>
                           ) : null
                         }
@@ -1239,10 +1269,11 @@ export default function CaixaPage() {
 
                 {/* COLUNA 3: EM PREPARO (LARANJA) */}
                 <KanbanColumn
-                  title="🟠 Em Preparo"
+                  title="Em Preparo"
+                  dotClass="bg-orange-500"
                   subtitle="Pago e enviado para a cozinha"
                   count={colPreparing.length}
-                  headerBg="bg-orange-200 text-orange-950 border-orange-400"
+                  headerBg="bg-orange-100/95 text-orange-950 border-orange-300"
                   emptyText="Nenhum pedido em preparo"
                 >
                   {colPreparing.map((order) => (
@@ -1261,7 +1292,7 @@ export default function CaixaPage() {
                               e.stopPropagation();
                               triggerPrint(order, true);
                             }}
-                            className="py-2 px-2 rounded-xl bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#5C3D2E] text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            className="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                             title="Reimprimir comanda"
                           >
                             <Printer className="w-3.5 h-3.5" />
@@ -1272,7 +1303,7 @@ export default function CaixaPage() {
                               e.stopPropagation();
                               handleMarkReady(order);
                             }}
-                            className="col-span-2 py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                            className="col-span-2 py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Pronto!</span>
@@ -1283,12 +1314,13 @@ export default function CaixaPage() {
                   ))}
                 </KanbanColumn>
 
-                {/* COLUNA 4: PRONTO PARA RETIRADA (VERDE — AÇÃO ENTREGAR!) */}
+                {/* COLUNA 4: PRONTO PARA RETIRADA (VERDE) */}
                 <KanbanColumn
-                  title="🟢 Pronto p/ Retirada"
-                  subtitle="Aguardando aluno retirar no balcão"
+                  title="Pronto p/ Retirada"
+                  dotClass="bg-emerald-500"
+                  subtitle="Aguardando cliente retirar no balcão"
                   count={colReady.length}
-                  headerBg="bg-emerald-200 text-emerald-950 border-emerald-400"
+                  headerBg="bg-emerald-100/95 text-emerald-950 border-emerald-300"
                   emptyText="Nenhum pedido aguardando retirada"
                 >
                   {colReady.map((order) => {
@@ -1302,18 +1334,19 @@ export default function CaixaPage() {
                       accentClass={
                         notifiedAt
                           ? 'border-l-4 border-l-emerald-600 bg-white ring-1 ring-emerald-200'
-                          : 'border-l-4 border-l-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-400'
+                          : 'border-l-4 border-l-emerald-600 bg-emerald-50/45 ring-2 ring-emerald-300'
                       }
                       onSelect={() => setSelectedOrderId(order.id)}
                       extraBadge={
                         notifiedAt ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
                             <Check className="w-3 h-3" />
-                            Avisado no WhatsApp às {formatTimeBR(notifiedAt)}
+                            Avisado às {formatTimeBR(notifiedAt)}
                           </span>
                         ) : order.customer_whatsapp ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
-                            💬 Falta avisar o cliente
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
+                            <MessageCircle className="w-3 h-3" />
+                            Falta avisar o cliente
                           </span>
                         ) : null
                       }
@@ -1326,7 +1359,7 @@ export default function CaixaPage() {
                                 e.stopPropagation();
                                 handleCopyReadyMessage(order);
                               }}
-                              className="py-2 px-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                              className="py-2 px-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                               title="Copiar mensagem pronta para colar no WhatsApp do cliente"
                             >
                               {copiedReadyId === order.id ? (
@@ -1348,10 +1381,10 @@ export default function CaixaPage() {
                                   e.stopPropagation();
                                   handleOpenWhatsApp(order, true);
                                 }}
-                                className={`py-2 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer transition ${
+                                className={`py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer transition ${
                                   notifiedAt
-                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                    : 'bg-[#1F9D55] hover:bg-[#178245] text-white shadow-xs'
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
                                 }`}
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
@@ -1364,7 +1397,7 @@ export default function CaixaPage() {
                                   e.stopPropagation();
                                   handleMarkDelivered(order);
                                 }}
-                                className="py-2 px-2 rounded-xl bg-[#3A2218] hover:bg-[#24130C] text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                                className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 <span>Entregue</span>
@@ -1378,7 +1411,7 @@ export default function CaixaPage() {
                                 e.stopPropagation();
                                 handleMarkDelivered(order);
                               }}
-                              className="w-full py-2 px-2 rounded-xl bg-[#3A2218] hover:bg-[#24130C] text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                              className="w-full py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>Marcar como Entregue</span>
@@ -1394,41 +1427,46 @@ export default function CaixaPage() {
 
               {/* Histórico Recolhível de Entregues / Cancelados / Expirados */}
               {!focusMode && archivedOrders.length > 0 && (
-                <section className="bg-white rounded-2xl border border-[#EBDCCB] overflow-hidden">
+                <section className="glass-card rounded-2xl overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setShowArchive((v) => !v)}
-                    className="w-full px-4 py-3 flex items-center justify-between text-xs font-extrabold text-[#5C3D2E] hover:bg-[#FFFBF5] cursor-pointer"
+                    className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50/80 cursor-pointer"
                   >
-                    <span>
-                      📦 Histórico de hoje ({archivedOrders.length} entregues / cancelados / expirados)
+                    <span className="inline-flex items-center gap-2">
+                      <Archive className="w-4 h-4 text-slate-400" />
+                      Histórico de hoje ({archivedOrders.length} entregues / cancelados / expirados)
                     </span>
-                    <span>{showArchive ? 'Ocultar ▲' : 'Ver histórico ▼'}</span>
+                    <span className="text-slate-400">{showArchive ? 'Ocultar' : 'Ver histórico'}</span>
                   </button>
                   {showArchive && (
-                    <div className="divide-y divide-[#F3E9DC] border-t border-[#EBDCCB]">
+                    <div className="divide-y divide-slate-100 border-t border-slate-200/80">
                       {archivedOrders.map((o) => {
                         const meta = STATUS_META[o.status] || STATUS_META.delivered;
                         return (
                           <div
                             key={o.id}
                             onClick={() => setSelectedOrderId(o.id)}
-                            className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-[#FFF8EF] cursor-pointer"
+                            className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50 cursor-pointer"
                           >
                             <div className="flex items-center gap-2.5">
-                              <span className="font-mono font-extrabold text-sm">
+                              <span className="font-mono font-bold text-sm text-slate-900">
                                 {formatOrderNumber(o.order_number)}
                               </span>
-                              <span className="font-bold">{o.customer_name}</span>
-                              <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${meta.badge}`}>
+                              <span className="font-semibold text-slate-800">{o.customer_name}</span>
+                              <span className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${meta.badge}`}>
                                 {meta.label}
                               </span>
-                              <span className="text-[#7A5948]">
-                                {o.origin === 'balcao' ? '🏪 Balcão' : '📱 Online'} •{' '}
-                                {formatTimeBR(o.created_at)}
+                              <span className="inline-flex items-center gap-1 text-slate-500">
+                                {o.origin === 'balcao' ? (
+                                  <><Store className="w-3 h-3" /> Balcão</>
+                                ) : (
+                                  <><Smartphone className="w-3 h-3" /> Online</>
+                                )}{' '}
+                                • {formatTimeBR(o.created_at)}
                               </span>
                             </div>
-                            <span className="font-extrabold text-[#9B2B1B]">
+                            <span className="font-mono font-bold text-slate-900">
                               {formatBRL(o.total)}
                             </span>
                           </div>
@@ -1482,15 +1520,15 @@ export default function CaixaPage() {
           )}
         </main>
 
-        {/* Barra discreta de atalhos padrão Consumer */}
-        <footer className="hidden md:flex items-center justify-center flex-wrap gap-x-4 gap-y-1 px-4 py-2 bg-[#EFE6DA] border-t border-[#E5D5C3] text-[11px] font-semibold text-[#5C3D2E]">
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F5</kbd> PDV Balcão</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F6</kbd> Imprimir Pedido</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F7</kbd> Confirmar s/ imprimir</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F3</kbd> Estoque</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F4</kbd> WhatsApp</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">F2</kbd> Fechamento</span>
-          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-[#D8C4AE] font-mono text-[10px]">Esc</kbd> Voltar</span>
+        {/* Barra discreta de atalhos de teclado */}
+        <footer className="hidden md:flex items-center justify-center flex-wrap gap-x-4 gap-y-1 px-4 py-2 glass-bar border-t border-slate-200/80 border-b-0 text-[11px] font-medium text-slate-500">
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">F5</kbd> PDV Balcão</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">F6</kbd> Imprimir Pedido</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">F7</kbd> Confirmar s/ imprimir</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">F3</kbd> Estoque</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">F4</kbd> WhatsApp</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">F2</kbd> Fechamento</span>
+          <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">Esc</kbd> Voltar</span>
         </footer>
       </div>
 
@@ -1532,37 +1570,40 @@ export default function CaixaPage() {
 
       {/* Modal de Conferência / Detalhes do Pedido */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 overflow-hidden overscroll-none">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto overscroll-contain shadow-2xl border border-[#EBDCCB] animate-fade-up">
+        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-3 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto overscroll-contain shadow-2xl border border-slate-200 animate-fade-up">
             {/* Cabeçalho do Modal */}
-            <div className="px-5 py-4 bg-[#FBF3E7] border-b border-[#EBDCCB] flex items-center justify-between">
+            <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <span className="font-display text-3xl font-extrabold text-[#9B2B1B]">
+                <span className="font-mono text-2xl font-bold text-[#9B2B1B]">
                   {formatOrderNumber(selectedOrder.order_number)}
                 </span>
                 <div>
-                  <h3 className="font-bold text-base text-[#3A2218] leading-tight">
+                  <h3 className="font-bold text-base text-slate-900 leading-tight">
                     {selectedOrder.customer_name}
                   </h3>
-                  <p className="text-xs text-[#7A5948]">
-                    {selectedOrder.origin === 'balcao' ? '🏪 Venda Balcão' : '📱 Pedido Online'} •{' '}
-                    {formatTimeBR(selectedOrder.created_at)} ({formatElapsed(selectedOrder.created_at, nowMs)})
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+                    {selectedOrder.origin === 'balcao' ? (
+                      <><Store className="w-3.5 h-3.5" /> Venda Balcão</>
+                    ) : (
+                      <><Smartphone className="w-3.5 h-3.5" /> Pedido Online</>
+                    )}{' '}
+                    • {formatTimeBR(selectedOrder.created_at)} ({formatElapsed(selectedOrder.created_at, nowMs)})
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedOrderId(null)}
-                className="p-2 rounded-full hover:bg-white cursor-pointer"
+                className="p-2 rounded-full hover:bg-slate-200/70 text-slate-500 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="p-5 space-y-4">
-              {/* Alerta de pagamento após expiração */}
               {selectedOrder.late_payment_flag && (
-                <div className="rounded-xl bg-red-50 border-2 border-red-300 p-3 text-xs text-red-900 font-bold flex items-start gap-2">
+                <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-800 font-semibold flex items-start gap-2">
                   <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
                   <span>
                     Atenção: este cliente clicou em "Já paguei" APÓS o tempo da reserva expirar.
@@ -1571,24 +1612,23 @@ export default function CaixaPage() {
                 </div>
               )}
 
-              {/* Status + Pagamento (editável para corrigir lançamentos antes do fechamento) */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                    className={`px-3 py-1 rounded-full text-xs font-semibold ${
                       (STATUS_META[selectedOrder.status] || STATUS_META.awaiting_pix).badge
                     }`}
                   >
                     {(STATUS_META[selectedOrder.status] || STATUS_META.awaiting_pix).label}
                   </span>
-                  <span className="text-xs font-bold text-[#5C3D2E] uppercase">
+                  <span className="text-xs font-semibold text-slate-500 uppercase font-mono">
                     Impressões: {selectedOrder.printed_count || 0}x
                   </span>
                 </div>
 
                 {!['cancelled', 'expired'].includes(selectedOrder.status) && (
-                  <div className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] p-2.5">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#7A5948] mb-1.5">
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                       Forma de pagamento (clique para corrigir se lançou errado):
                     </p>
                     <div className="grid grid-cols-4 gap-1.5">
@@ -1605,10 +1645,10 @@ export default function CaixaPage() {
                             type="button"
                             disabled={actionBusy}
                             onClick={() => handleChangeOrderPayment(selectedOrder, pm.id)}
-                            className={`py-1.5 rounded-lg text-xs font-extrabold border transition cursor-pointer ${
+                            className={`py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                               isCur
-                                ? 'bg-[#9B2B1B] text-white border-[#9B2B1B]'
-                                : 'bg-white text-[#5C3D2E] border-[#DFCBB4] hover:border-[#9B2B1B]'
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
                             }`}
                           >
                             {pm.label}
@@ -1621,21 +1661,22 @@ export default function CaixaPage() {
               </div>
 
               {/* Itens separados em COZINHA e BALCÃO */}
-              <div className="rounded-2xl border border-[#EBDCCB] overflow-hidden">
+              <div className="rounded-2xl border border-slate-200 overflow-hidden">
                 {(selectedOrder.items || []).some((i) => i.prep_station !== 'balcao') && (
-                  <div className="p-3 bg-orange-50/60 border-b border-[#EFE0CE]">
-                    <p className="text-[11px] font-extrabold uppercase text-orange-900 mb-1.5">
-                      🍳 Cozinha (Preparar)
+                  <div className="p-3 bg-orange-50/60 border-b border-slate-200">
+                    <p className="text-[11px] font-bold uppercase text-orange-800 mb-1.5 flex items-center gap-1.5">
+                      <UtensilsCrossed className="w-3.5 h-3.5" />
+                      Cozinha (Preparar)
                     </p>
                     {(selectedOrder.items || [])
                       .filter((i) => i.prep_station !== 'balcao')
                       .map((it, idx) => (
-                        <div key={idx} className="flex justify-between text-sm font-bold py-0.5">
+                        <div key={idx} className="flex justify-between text-sm font-semibold py-0.5 text-slate-800">
                           <span>
                             {it.qty}x {it.name}
                             {it.flavor ? ` (${it.flavor})` : ''}
                           </span>
-                          <span>{formatBRL(it.line_total ?? it.unit_price * it.qty)}</span>
+                          <span className="font-mono">{formatBRL(it.line_total ?? it.unit_price * it.qty)}</span>
                         </div>
                       ))}
                   </div>
@@ -1643,34 +1684,36 @@ export default function CaixaPage() {
 
                 {(selectedOrder.items || []).some((i) => i.prep_station === 'balcao') && (
                   <div className="p-3 bg-sky-50/50">
-                    <p className="text-[11px] font-extrabold uppercase text-sky-900 mb-1.5">
-                      🥤 Balcão / Prontos (Separar)
+                    <p className="text-[11px] font-bold uppercase text-sky-800 mb-1.5 flex items-center gap-1.5">
+                      <CupSoda className="w-3.5 h-3.5" />
+                      Balcão / Prontos (Separar)
                     </p>
                     {(selectedOrder.items || [])
                       .filter((i) => i.prep_station === 'balcao')
                       .map((it, idx) => (
-                        <div key={idx} className="flex justify-between text-sm font-bold py-0.5">
+                        <div key={idx} className="flex justify-between text-sm font-semibold py-0.5 text-slate-800">
                           <span>
                             {it.qty}x {it.name}
                             {it.flavor ? ` (${it.flavor})` : ''}
                           </span>
-                          <span>{formatBRL(it.line_total ?? it.unit_price * it.qty)}</span>
+                          <span className="font-mono">{formatBRL(it.line_total ?? it.unit_price * it.qty)}</span>
                         </div>
                       ))}
                   </div>
                 )}
 
-                <div className="px-3 py-2.5 bg-[#FFF8EF] border-t border-[#EBDCCB] flex items-center justify-between">
-                  <span className="font-bold text-sm text-[#5C3D2E]">Total</span>
-                  <span className="font-display text-2xl font-extrabold text-[#9B2B1B]">
+                <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                  <span className="font-semibold text-sm text-slate-600">Total</span>
+                  <span className="font-mono text-xl font-bold text-slate-900">
                     {formatBRL(selectedOrder.total)}
                   </span>
                 </div>
               </div>
 
               {selectedOrder.notes && (
-                <div className="rounded-xl bg-amber-100/80 border border-amber-300 p-3 text-sm font-bold text-amber-950">
-                  📝 Observação: {selectedOrder.notes}
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm font-semibold text-amber-900 flex items-start gap-2">
+                  <FileText className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>Observação: {selectedOrder.notes}</span>
                 </div>
               )}
 
@@ -1842,21 +1885,24 @@ export default function CaixaPage() {
   );
 }
 
-function KanbanColumn({ title, subtitle, count, headerBg, emptyText, children }) {
+function KanbanColumn({ title, dotClass, subtitle, count, headerBg, emptyText, children }) {
   return (
-    <div className="rounded-2xl bg-white/70 border border-[#E5D5C3] overflow-hidden flex flex-col shadow-xs">
+    <div className="glass-card rounded-2xl overflow-hidden flex flex-col">
       <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${headerBg}`}>
         <div>
-          <h2 className="font-display font-extrabold text-sm leading-tight">{title}</h2>
-          <p className="text-[11px] opacity-80">{subtitle}</p>
+          <h2 className="font-bold text-sm leading-tight flex items-center gap-2">
+            {dotClass && <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} />}
+            <span>{title}</span>
+          </h2>
+          <p className="text-[11px] opacity-75 mt-0.5">{subtitle}</p>
         </div>
-        <span className="min-w-7 h-7 px-2 rounded-full bg-white/75 text-[#3A2218] font-extrabold text-sm flex items-center justify-center">
+        <span className="min-w-7 h-7 px-2 rounded-full bg-white/85 text-slate-900 font-mono font-bold text-xs flex items-center justify-center shadow-2xs">
           {count}
         </span>
       </div>
       <div className="p-2.5 space-y-2.5 min-h-[220px]">
         {count === 0 ? (
-          <div className="text-center py-10 px-4 text-xs text-[#9C8272] font-medium">
+          <div className="text-center py-10 px-4 text-xs text-slate-400 font-medium">
             {emptyText}
           </div>
         ) : (
@@ -1879,24 +1925,28 @@ function OrderCard({
   return (
     <div
       onClick={onSelect}
-      className={`rounded-2xl border border-[#E5D5C3] p-3.5 shadow-xs hover:shadow-md transition cursor-pointer ${accentClass}`}
+      className={`rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs hover:shadow-md transition cursor-pointer ${accentClass}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span
-              className={`font-display font-extrabold text-[#9B2B1B] leading-none ${
-                focusMode ? 'text-2xl' : 'text-xl'
+              className={`font-mono font-bold text-[#9B2B1B] leading-none ${
+                focusMode ? 'text-2xl' : 'text-lg'
               }`}
             >
               {formatOrderNumber(order.order_number)}
             </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FBF3E7] text-[#5C3D2E]">
-              {order.origin === 'balcao' ? '🏪 Balcão' : '📱 Online'}
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+              {order.origin === 'balcao' ? (
+                <><Store className="w-3 h-3" /> Balcão</>
+              ) : (
+                <><Smartphone className="w-3 h-3" /> Online</>
+              )}
             </span>
           </div>
           <p
-            className={`font-extrabold text-[#3A2218] truncate mt-1 ${
+            className={`font-bold text-slate-900 truncate mt-1 ${
               focusMode ? 'text-base' : 'text-sm'
             }`}
           >
@@ -1904,8 +1954,8 @@ function OrderCard({
           </p>
         </div>
         <div className="text-right shrink-0">
-          <p className="font-extrabold text-sm text-[#3A2218]">{formatBRL(order.total)}</p>
-          <p className="text-[11px] text-[#7A5948] flex items-center justify-end gap-0.5">
+          <p className="font-mono font-bold text-sm text-slate-900">{formatBRL(order.total)}</p>
+          <p className="text-[11px] text-slate-400 flex items-center justify-end gap-0.5 font-mono">
             <Clock className="w-3 h-3" />
             {formatElapsed(order.created_at, nowMs)}
           </p>
@@ -1915,9 +1965,9 @@ function OrderCard({
       {extraBadge && <div className="mt-2">{extraBadge}</div>}
 
       {/* Resumo compacto dos itens */}
-      <div className="mt-2.5 space-y-0.5 text-xs text-[#4E3427]">
+      <div className="mt-2.5 space-y-0.5 text-xs text-slate-600">
         {(order.items || []).map((it, i) => (
-          <div key={i} className="font-semibold truncate">
+          <div key={i} className="font-medium truncate">
             • {it.qty}x {it.name}
             {it.flavor ? ` (${it.flavor})` : ''}
           </div>
@@ -1925,8 +1975,9 @@ function OrderCard({
       </div>
 
       {order.notes && (
-        <div className="mt-2 text-[11px] font-bold bg-amber-100/75 text-amber-950 px-2 py-1 rounded-lg line-clamp-2">
-          📝 {order.notes}
+        <div className="mt-2 text-[11px] font-semibold bg-amber-50 border border-amber-200/80 text-amber-900 px-2.5 py-1.5 rounded-lg flex items-start gap-1.5">
+          <FileText className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+          <span className="line-clamp-2">{order.notes}</span>
         </div>
       )}
 

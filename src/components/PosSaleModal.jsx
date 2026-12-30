@@ -19,6 +19,9 @@ import {
   Users,
   PauseCircle,
   Play,
+  CupSoda,
+  GlassWater,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   applyOrderAdjustment,
@@ -34,6 +37,7 @@ import {
   saveHeldOrder,
 } from '../lib/store';
 import { formatBRL, formatTimeBR, getPromoStatus } from '../lib/format';
+import ProductAvatar from './ProductAvatar';
 
 const PAYMENT_OPTIONS = [
   { id: 'dinheiro', key: 'A', label: 'Dinheiro', icon: Banknote },
@@ -1252,13 +1256,17 @@ export default function PosSaleModal({
                                       key={opt}
                                       type="button"
                                       onClick={() => setQuickContainer(opt)}
-                                      className={`px-3 py-1 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                                      className={`px-3 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1 cursor-pointer ${
                                         quickContainer === opt
-                                          ? 'bg-[#3A2218] text-[#F4B942] border-[#3A2218]'
-                                          : 'bg-stone-50 text-stone-700 border-stone-300'
+                                          ? 'bg-slate-900 text-white border-slate-900'
+                                          : 'bg-slate-50 text-slate-700 border-slate-200'
                                       }`}
                                     >
-                                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                                      {opt === 'Copo' ? (
+                                        <><CupSoda className="w-3.5 h-3.5" /> Copo</>
+                                      ) : (
+                                        <><GlassWater className="w-3.5 h-3.5" /> Jarra</>
+                                      )}
                                     </button>
                                   ))}
                                 </div>
@@ -1271,16 +1279,17 @@ export default function PosSaleModal({
                                       key={flv.name}
                                       type="button"
                                       onClick={() => setQuickFlavor(flv.name)}
-                                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1 cursor-pointer ${
                                         quickFlavor === flv.name
                                           ? 'bg-[#9B2B1B] text-white border-[#9B2B1B]'
                                           : flv.available
-                                          ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                                          : 'bg-amber-50 text-amber-900 border-amber-300 opacity-75'
+                                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                          : 'bg-amber-50 text-amber-800 border-amber-200 opacity-80'
                                       }`}
                                       title={flv.available ? 'Disponível hoje' : 'Verificar disponibilidade'}
                                     >
-                                      {flv.available ? flv.name : `⚠ ${flv.name}`}
+                                      {!flv.available && <AlertTriangle className="w-3 h-3" />}
+                                      <span>{flv.name}</span>
                                     </button>
                                   ))}
                                 </div>
@@ -1479,10 +1488,9 @@ export default function PosSaleModal({
                       </div>
                     ) : (
                       <div>
-                        <p className="text-[11px] text-stone-400 mb-2">
-                          💡 Dica: clique com o <strong>botão direito</strong> (ou no botão{' '}
-                          <strong>%</strong>) sobre qualquer item para dar desconto individual só
-                          nele.
+                        <p className="text-[11px] text-slate-400 mb-2">
+                          Dica: clique com o <strong>botão direito</strong> (ou no botão{' '}
+                          <strong>%</strong>) sobre qualquer item para dar desconto individual.
                         </p>
                         <div className="divide-y divide-stone-200">
                           {cartItems.map((item) => (
@@ -1577,16 +1585,16 @@ export default function PosSaleModal({
 
                 {viewMode === 'browse' && (
                   <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                    <div className="p-3 border-b border-stone-200 flex gap-1.5 overflow-x-auto no-scrollbar bg-[#FBF3E7] shrink-0">
+                    <div className="p-3 border-b border-slate-200 flex gap-1.5 overflow-x-auto no-scrollbar bg-slate-50 shrink-0">
                       {categories.map((cat) => (
                         <button
                           key={cat}
                           type="button"
                           onClick={() => setSelectedCat(cat)}
-                          className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer ${
+                          className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
                             selectedCat === cat
-                              ? 'bg-[#9B2B1B] text-white'
-                              : 'bg-white text-[#5C3D2E] border border-[#E5D3BE]'
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-white text-slate-600 border border-slate-200'
                           }`}
                         >
                           {cat}
@@ -1614,33 +1622,33 @@ export default function PosSaleModal({
                                 addItem(p, 1, '');
                               }
                             }}
-                            className={`relative text-left p-3 rounded-2xl border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                            className={`relative text-left p-2.5 rounded-2xl border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                               inCart > 0
-                                ? 'bg-[#FFF4E4] border-[#F28C28] ring-1 ring-[#F28C28]'
-                                : 'bg-white border-[#EBDCCB] hover:border-[#9B2B1B]'
+                                ? 'bg-slate-50 border-slate-900 ring-1 ring-slate-900/15'
+                                : 'bg-white border-slate-200 hover:border-slate-400'
                             }`}
                           >
                             {inCart > 0 && (
-                              <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#9B2B1B] text-white text-xs font-extrabold flex items-center justify-center shadow">
+                              <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#9B2B1B] text-white text-xs font-mono font-bold flex items-center justify-center shadow">
                                 {inCart}
                               </span>
                             )}
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-xl">{p.emoji}</span>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <ProductAvatar product={p} size="sm" />
                               {code && (
-                                <span className="font-mono text-[10px] font-extrabold bg-stone-800 text-[#F4B942] px-1.5 py-0.5 rounded">
+                                <span className="font-mono text-[10px] font-bold bg-slate-900 text-slate-100 px-1.5 py-0.5 rounded">
                                   {code}
                                 </span>
                               )}
                             </div>
-                            <div className="font-bold text-xs text-[#3A2218] leading-snug line-clamp-2">
+                            <div className="font-semibold text-xs text-slate-900 leading-snug line-clamp-2">
                               {p.name}
                             </div>
                             <div className="mt-1.5 flex items-center justify-between">
-                              <span className="font-extrabold text-xs text-[#9B2B1B]">
+                              <span className="font-mono font-bold text-xs text-[#9B2B1B]">
                                 {formatBRL(price)}
                               </span>
-                              <span className="text-[10px] font-bold text-[#7A5948]">
+                              <span className="text-[10px] font-semibold text-slate-400">
                                 {p.stock_mode === 'manual' ? 'Livre' : `${stock} un.`}
                               </span>
                             </div>
@@ -1957,13 +1965,17 @@ export default function PosSaleModal({
                       key={opt}
                       type="button"
                       onClick={() => setModalContainer(opt)}
-                      className={`py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                      className={`py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-pointer ${
                         modalContainer === opt
-                          ? 'bg-[#3A2218] text-[#F4B942] border-[#3A2218]'
-                          : 'bg-stone-50 text-stone-700 border-stone-300'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-50 text-slate-700 border-slate-200'
                       }`}
                     >
-                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                      {opt === 'Copo' ? (
+                        <><CupSoda className="w-3.5 h-3.5" /> Copo</>
+                      ) : (
+                        <><GlassWater className="w-3.5 h-3.5" /> Jarra</>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -2006,9 +2018,13 @@ export default function PosSaleModal({
                         addItem(flavorPickProd, 1, opt);
                         setFlavorPickProd(null);
                       }}
-                      className="py-2.5 px-3 rounded-xl border border-[#E5D3BE] hover:bg-[#FFF4E4] hover:border-[#F28C28] text-left font-bold text-sm cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-left font-semibold text-sm flex items-center gap-2 cursor-pointer"
                     >
-                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                      {opt === 'Copo' ? (
+                        <><CupSoda className="w-4 h-4 text-slate-500" /> Copo</>
+                      ) : (
+                        <><GlassWater className="w-4 h-4 text-slate-500" /> Jarra</>
+                      )}
                     </button>
                   ))
                 )}

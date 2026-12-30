@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, AlertTriangle, Plus, X } from 'lucide-react';
+import { Check, AlertTriangle, Plus, X, GlassWater } from 'lucide-react';
 import {
   DEFAULT_JUICE_FLAVORS,
   isNaturalJuiceProduct,
@@ -16,7 +16,6 @@ export default function JuiceFlavorsPanel({ products, onRefresh, compact = false
     [products]
   );
 
-  // Consolida a lista de sabores atual a partir dos sucos naturais cadastrados
   const flavors = useMemo(() => {
     const firstWithFlavors = juiceProducts.find((p) => (p.flavors || []).length > 0);
     if (firstWithFlavors) {
@@ -78,22 +77,29 @@ export default function JuiceFlavorsPanel({ products, onRefresh, compact = false
 
   return (
     <section
-      className={`rounded-2xl border border-[#EBDCCB] ${
-        compact ? 'bg-[#FFFBF5] p-3 space-y-2.5' : 'bg-white p-4 shadow-xs space-y-3'
+      className={`rounded-2xl ${
+        compact
+          ? 'bg-white/80 border border-slate-200/80 p-3 space-y-2.5'
+          : 'glass-card p-4 space-y-3'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className={`font-display font-bold text-[#3A2218] ${compact ? 'text-xs' : 'text-base'}`}>
-            🧃 Sabores de Suco de Hoje ({juiceProducts.length} tamanhos sincronizados)
-          </h3>
-          <p className="text-[11px] text-[#7A5948]">
-            <strong className="text-emerald-800">Verde</strong> = cliente escolhe normal •{' '}
-            <strong className="text-amber-800">Amarelo</strong> = aparece aviso{' '}
-            <em>"Verificar disponibilidade do sabor"</em>.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-slate-900/5 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+            <GlassWater className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className={`font-semibold text-slate-900 ${compact ? 'text-xs' : 'text-sm'}`}>
+              Sabores de Suco de Hoje ({juiceProducts.length} tamanhos sincronizados)
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              <strong className="text-emerald-700">Verde</strong> = cliente escolhe normal •{' '}
+              <strong className="text-amber-700">Amarelo</strong> = exibe{' '}
+              <em>"Verificar disponibilidade do sabor"</em>.
+            </p>
+          </div>
         </div>
-        <span className="text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full">
+        <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2.5 py-1 rounded-full tabular-nums">
           {availableCount} disponível(is)
         </span>
       </div>
@@ -102,10 +108,10 @@ export default function JuiceFlavorsPanel({ products, onRefresh, compact = false
         {flavors.map((flv) => (
           <div
             key={flv.name}
-            className={`inline-flex items-center rounded-xl border text-xs font-extrabold transition ${
+            className={`inline-flex items-center rounded-xl border text-xs font-semibold transition ${
               flv.available
-                ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                : 'bg-amber-50 text-amber-900 border-amber-300 opacity-85'
+                ? 'bg-emerald-50/90 text-emerald-800 border-emerald-200'
+                : 'bg-amber-50/80 text-amber-800 border-amber-200/90'
             }`}
           >
             <button
@@ -120,20 +126,20 @@ export default function JuiceFlavorsPanel({ products, onRefresh, compact = false
               }
             >
               {flv.available ? (
-                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
               ) : (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
               )}
               <span>{flv.name}</span>
               {!flv.available && (
-                <span className="text-[10px] font-bold opacity-80">(verificar)</span>
+                <span className="text-[10px] font-medium opacity-75">(verificar)</span>
               )}
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => handleRemoveFlavor(flv.name)}
-              className="pr-2 pl-0.5 py-1.5 opacity-55 hover:opacity-100 cursor-pointer"
+              className="pr-2 pl-0.5 py-1.5 opacity-45 hover:opacity-100 cursor-pointer"
               title={`Remover sabor ${flv.name}`}
             >
               <X className="w-3 h-3" />
@@ -148,12 +154,12 @@ export default function JuiceFlavorsPanel({ products, onRefresh, compact = false
           value={newFlavor}
           onChange={(e) => setNewFlavor(e.target.value)}
           placeholder="Adicionar outro sabor (ex: Cajá, Abacaxi, Limão)..."
-          className="flex-1 px-3 py-1.5 rounded-xl border border-[#DFCBB4] bg-white text-xs font-semibold focus:outline-none focus:border-[#9B2B1B]"
+          className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white/90 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
         />
         <button
           type="submit"
           disabled={busy || !newFlavor.trim()}
-          className="px-3 py-1.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] disabled:opacity-45 text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+          className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Adicionar</span>

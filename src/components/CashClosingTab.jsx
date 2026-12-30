@@ -15,6 +15,15 @@ import {
   Play,
   Square,
   History,
+  Banknote,
+  QrCode,
+  CreditCard,
+  CircleDollarSign,
+  CheckCircle2,
+  Volume2,
+  Store,
+  Smartphone,
+  Info,
 } from 'lucide-react';
 import {
   resetDailyCounter,
@@ -291,19 +300,17 @@ export default function CashClosingTab({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* FECHAMENTO DE CAIXA */}
       {!cashSession?.isOpen ? (
-        <section className="bg-white rounded-2xl border border-[#EBDCCB] p-6 shadow-xs space-y-5">
+        <section className="glass-card rounded-2xl p-6 space-y-5">
           <div className="text-center py-6 space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-red-50 text-[#D9303E] flex items-center justify-center mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center mx-auto">
               <Wallet className="w-7 h-7" />
             </div>
             <div>
-              <h3 className="font-display text-xl font-bold text-[#3A2218]">
-                Caixa Fechado
-              </h3>
-              <p className="text-xs text-[#7A5948] mt-1 max-w-md mx-auto">
+              <h3 className="text-xl font-bold text-slate-900">Caixa Fechado</h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                 O expediente anterior já foi encerrado e os totais foram zerados para o próximo
                 turno. Clique abaixo para informar o saldo inicial e abrir um novo caixa.
               </p>
@@ -311,28 +318,27 @@ export default function CashClosingTab({
             <button
               type="button"
               onClick={onOpenCashModal}
-              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold inline-flex items-center gap-2 shadow cursor-pointer"
+              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm cursor-pointer transition"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Abrir Novo Caixa</span>
             </button>
           </div>
 
-          {/* Últimos Caixas Fechados (para reimprimir ou copiar relatório se precisar!) */}
           {closedRegisters.length > 0 && (
-            <div className="pt-4 border-t border-[#EFE2D2] space-y-2.5">
-              <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#7A5948] flex items-center gap-1.5">
-                <History className="w-4 h-4 text-[#9B2B1B]" />
+            <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <History className="w-4 h-4 text-slate-400" />
                 <span>Caixas Fechados Recentemente (reimpressão e relatório)</span>
               </h4>
               <div className="space-y-2">
                 {closedRegisters.slice(0, 5).map((reg) => (
                   <div
                     key={reg.id}
-                    className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
                   >
                     <div>
-                      <p className="font-extrabold text-[#3A2218]">
+                      <p className="font-semibold text-slate-900 tabular-nums">
                         Fechado em{' '}
                         {new Date(reg.closedAt).toLocaleString('pt-BR', {
                           timeZone: 'America/Bahia',
@@ -341,9 +347,9 @@ export default function CashClosingTab({
                           hour: '2-digit',
                           minute: '2-digit',
                         })}{' '}
-                        • <span className="text-[#9B2B1B]">{formatBRL(reg.totalRevenue)}</span>
+                        • <span className="font-mono font-bold text-[#9B2B1B]">{formatBRL(reg.totalRevenue)}</span>
                       </p>
-                      <p className="text-[11px] text-[#7A5948]">
+                      <p className="text-[11px] text-slate-500 tabular-nums">
                         {reg.confirmedCount} pedidos • Dinheiro {formatBRL(reg.byPayment?.dinheiro)} • Pix{' '}
                         {formatBRL(reg.byPayment?.pix)} • Déb {formatBRL(reg.byPayment?.debito)} • Créd{' '}
                         {formatBRL(reg.byPayment?.credito)}
@@ -353,7 +359,7 @@ export default function CashClosingTab({
                       <button
                         type="button"
                         onClick={() => onPrintClosing?.({ ...reg, detailed: false })}
-                        className="px-3 py-1.5 rounded-lg bg-[#9B2B1B] hover:bg-[#822214] text-white font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Imprimir Resumo</span>
@@ -361,7 +367,7 @@ export default function CashClosingTab({
                       <button
                         type="button"
                         onClick={() => onPrintClosing?.({ ...reg, detailed: true })}
-                        className="px-3 py-1.5 rounded-lg bg-[#F28C28] hover:bg-[#DF7C1D] text-[#2B150B] font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Detalhado</span>
@@ -369,7 +375,7 @@ export default function CashClosingTab({
                       <button
                         type="button"
                         onClick={() => copyWhatsAppReport(reg)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" />
                         <span>WhatsApp</span>
@@ -382,15 +388,15 @@ export default function CashClosingTab({
           )}
         </section>
       ) : (
-      <section className="bg-white rounded-2xl border border-[#EBDCCB] p-5 shadow-xs space-y-5">
+      <section className="glass-card rounded-2xl p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-emerald-700" />
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700">
+              <TrendingUp className="w-5 h-5" />
+            </div>
             <div>
-              <h3 className="font-display text-lg font-bold text-[#3A2218]">
-                Fechamento de Caixa
-              </h3>
-              <p className="text-xs text-[#7A5948]">
+              <h3 className="text-base font-bold text-slate-900">Fechamento de Caixa</h3>
+              <p className="text-xs text-slate-500">
                 Totais confirmados em Dinheiro, Pix, Débito e Crédito + conferência de gaveta
               </p>
             </div>
@@ -399,8 +405,7 @@ export default function CashClosingTab({
             <button
               type="button"
               onClick={() => onPrintClosing?.({ ...stats, detailed: false })}
-              className="px-3.5 py-2 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-              title="Imprime o resumo enxuto do fechamento de caixa na térmica"
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir Resumo</span>
@@ -408,8 +413,7 @@ export default function CashClosingTab({
             <button
               type="button"
               onClick={() => onPrintClosing?.({ ...stats, detailed: true })}
-              className="px-3.5 py-2 rounded-xl bg-[#F28C28] hover:bg-[#DF7C1D] text-[#2B150B] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-              title="Imprime o fechamento completo com cada pedido, forma de pagamento e itens vendidos"
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir Detalhado</span>
@@ -417,15 +421,15 @@ export default function CashClosingTab({
             <button
               type="button"
               onClick={() => copyWhatsAppReport(stats)}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
               {copiedReport ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedReport ? 'Relatório copiado!' : 'Copiar p/ WhatsApp'}</span>
+              <span>{copiedReport ? 'Copiado!' : 'Copiar p/ WhatsApp'}</span>
             </button>
             <button
               type="button"
               onClick={exportCsv}
-              className="px-3.5 py-2 rounded-xl bg-[#3A2218] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
               <Download className="w-4 h-4" />
               <span>Excel (CSV)</span>
@@ -441,7 +445,7 @@ export default function CashClosingTab({
                   onCloseRegister?.(stats);
                 }
               }}
-              className="px-3.5 py-2 rounded-xl bg-[#D9303E] hover:bg-[#B82430] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>Fechar Caixa</span>
@@ -451,66 +455,81 @@ export default function CashClosingTab({
 
         {/* 4 Formas de Pagamento separadas + Total */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5">
-            <p className="text-[11px] font-bold text-amber-900">💵 Dinheiro</p>
-            <p className="font-display text-2xl font-extrabold text-amber-950 mt-0.5">
+          <div className="rounded-2xl bg-amber-50/75 border border-amber-200/80 p-4">
+            <p className="text-[11px] font-semibold text-amber-800 flex items-center gap-1.5">
+              <Banknote className="w-3.5 h-3.5" />
+              <span>Dinheiro</span>
+            </p>
+            <p className="font-mono text-2xl font-bold text-slate-900 mt-1 tabular-nums">
               {formatBRL(stats.byPayment.dinheiro)}
             </p>
-            <p className="text-[11px] text-amber-800 mt-0.5">
+            <p className="text-[11px] text-amber-800/80 mt-0.5 tabular-nums">
               {stats.countsByPayment.dinheiro} venda(s)
             </p>
           </div>
 
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-            <p className="text-[11px] font-bold text-emerald-900">💠 Pix</p>
-            <p className="font-display text-2xl font-extrabold text-emerald-700 mt-0.5">
+          <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/80 p-4">
+            <p className="text-[11px] font-semibold text-emerald-800 flex items-center gap-1.5">
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Pix</span>
+            </p>
+            <p className="font-mono text-2xl font-bold text-emerald-800 mt-1 tabular-nums">
               {formatBRL(stats.byPayment.pix)}
             </p>
-            <p className="text-[11px] text-emerald-800 mt-0.5">
+            <p className="text-[11px] text-emerald-800/80 mt-0.5 tabular-nums">
               Online: {formatBRL(stats.pixOnline)} • Balcão: {formatBRL(stats.pixBalcao)}
             </p>
           </div>
 
-          <div className="rounded-xl bg-sky-50 border border-sky-200 p-3.5">
-            <p className="text-[11px] font-bold text-sky-900">💳 Débito</p>
-            <p className="font-display text-2xl font-extrabold text-sky-900 mt-0.5">
+          <div className="rounded-2xl bg-sky-50/75 border border-sky-200/80 p-4">
+            <p className="text-[11px] font-semibold text-sky-800 flex items-center gap-1.5">
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Débito</span>
+            </p>
+            <p className="font-mono text-2xl font-bold text-slate-900 mt-1 tabular-nums">
               {formatBRL(stats.byPayment.debito)}
             </p>
-            <p className="text-[11px] text-sky-800 mt-0.5">
+            <p className="text-[11px] text-sky-800/80 mt-0.5 tabular-nums">
               {stats.countsByPayment.debito} venda(s)
             </p>
           </div>
 
-          <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3.5">
-            <p className="text-[11px] font-bold text-indigo-900">💳 Crédito</p>
-            <p className="font-display text-2xl font-extrabold text-indigo-900 mt-0.5">
+          <div className="rounded-2xl bg-indigo-50/75 border border-indigo-200/80 p-4">
+            <p className="text-[11px] font-semibold text-indigo-800 flex items-center gap-1.5">
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Crédito</span>
+            </p>
+            <p className="font-mono text-2xl font-bold text-slate-900 mt-1 tabular-nums">
               {formatBRL(stats.byPayment.credito)}
             </p>
-            <p className="text-[11px] text-indigo-800 mt-0.5">
+            <p className="text-[11px] text-indigo-800/80 mt-0.5 tabular-nums">
               {stats.countsByPayment.credito} venda(s)
             </p>
           </div>
 
-          <div className="col-span-2 lg:col-span-1 rounded-xl bg-[#3A2218] text-[#FFF8EF] p-3.5">
-            <p className="text-[11px] font-bold text-[#F4B942]">💰 Total Geral</p>
-            <p className="font-display text-2xl font-extrabold mt-0.5">
+          <div className="col-span-2 lg:col-span-1 rounded-2xl glass-dark-card text-white p-4">
+            <p className="text-[11px] font-semibold text-amber-300 flex items-center gap-1.5">
+              <CircleDollarSign className="w-3.5 h-3.5" />
+              <span>Total Geral</span>
+            </p>
+            <p className="font-mono text-2xl font-bold mt-1 tabular-nums">
               {formatBRL(stats.totalRevenue)}
             </p>
-            <p className="text-[11px] text-[#FCE4C4]/80 mt-0.5">
+            <p className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
               {stats.confirmedCount} pedidos • Médio {formatBRL(stats.avgTicket)}
             </p>
           </div>
         </div>
 
         {/* Conferência da Gaveta em Dinheiro */}
-        <div className="rounded-2xl bg-[#FFFBF5] border border-[#EBDCCB] p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[#3A2218]">
-            <Wallet className="w-4 h-4 text-[#9B2B1B]" />
+        <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Wallet className="w-4 h-4 text-slate-600" />
             <span>Conferência de Gaveta (Dinheiro)</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 Fundo de caixa / Troco inicial (R$)
               </label>
               <input
@@ -519,26 +538,26 @@ export default function CashClosingTab({
                 min="0"
                 value={openingCashInput}
                 onChange={(e) => handleOpeningCashChange(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-mono font-bold"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-mono font-bold text-slate-900"
               />
             </div>
 
-            <div className="rounded-xl bg-white border border-[#EBDCCB] px-3 py-2">
-              <p className="text-[11px] font-bold text-[#7A5948]">
+            <div className="rounded-xl bg-white border border-slate-200 px-3 py-2">
+              <p className="text-[11px] font-semibold text-slate-500">
                 Esperado na gaveta
                 {(stats.extraInCash > 0 || stats.extraOutCash > 0) && (
-                  <span className="ml-1 text-[10px] text-emerald-700">
+                  <span className="ml-1 text-[10px] text-emerald-700 font-mono">
                     (+{formatBRL(stats.extraInCash)} / -{formatBRL(stats.extraOutCash)})
                   </span>
                 )}
               </p>
-              <p className="text-base font-extrabold text-[#3A2218] font-mono">
+              <p className="text-base font-bold text-slate-900 font-mono tabular-nums">
                 {formatBRL(stats.expectedDrawer)}
               </p>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 Valor contado na gaveta (R$)
               </label>
               <input
@@ -548,46 +567,51 @@ export default function CashClosingTab({
                 value={countedCashInput}
                 onChange={(e) => setCountedCashInput(e.target.value)}
                 placeholder="Opcional p/ conferir"
-                className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-mono font-bold"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-mono font-bold text-slate-900"
               />
             </div>
 
             <div
-              className={`rounded-xl px-3 py-2 border font-extrabold text-sm ${
+              className={`rounded-xl px-3 py-2 border font-bold text-sm ${
                 stats.drawerDiff === null
-                  ? 'bg-stone-50 border-stone-200 text-stone-500'
+                  ? 'bg-white border-slate-200 text-slate-400'
                   : Math.abs(stats.drawerDiff) < 0.01
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : stats.drawerDiff > 0
-                  ? 'bg-sky-50 border-sky-300 text-sky-900'
-                  : 'bg-red-50 border-red-300 text-red-700'
+                  ? 'bg-sky-50 border-sky-200 text-sky-900'
+                  : 'bg-red-50 border-red-200 text-red-700'
               }`}
             >
               <p className="text-[10px] uppercase tracking-wide opacity-80">Status da Gaveta</p>
-              <p className="font-mono">
-                {stats.drawerDiff === null
-                  ? 'Informe a contagem'
-                  : Math.abs(stats.drawerDiff) < 0.01
-                  ? '✅ Bateu certinho!'
-                  : stats.drawerDiff > 0
-                  ? `Sobra: +${formatBRL(stats.drawerDiff)}`
-                  : `Falta: ${formatBRL(stats.drawerDiff)}`}
+              <p className="font-mono flex items-center gap-1">
+                {stats.drawerDiff === null ? (
+                  'Informe a contagem'
+                ) : Math.abs(stats.drawerDiff) < 0.01 ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>Bateu certinho!</span>
+                  </>
+                ) : stats.drawerDiff > 0 ? (
+                  `Sobra: +${formatBRL(stats.drawerDiff)}`
+                ) : (
+                  `Falta: ${formatBRL(stats.drawerDiff)}`
+                )}
               </p>
             </div>
           </div>
         </div>
 
-        {/* CONFERÊNCIA E CORREÇÃO DE PAGAMENTOS ANTES DE FECHAR (IGUAL CONSUMER) */}
-        <div className="rounded-2xl bg-[#FFFBF5] border border-[#EBDCCB] p-4 space-y-3">
+        {/* Conferência e correção de pagamentos */}
+        <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="text-sm font-extrabold text-[#3A2218] flex items-center gap-1.5">
-                <ArrowLeftRight className="w-4 h-4 text-[#9B2B1B]" />
-                <span>Lançamentos de Hoje — Corrigir Pagamento (Débito / Crédito / Pix / Dinheiro)</span>
+              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <ArrowLeftRight className="w-4 h-4 text-slate-600" />
+                <span>Lançamentos de Hoje — Corrigir Pagamento</span>
               </h4>
-              <p className="text-xs text-[#7A5948]">
-                Lançou algum pedido na forma errada? Clique na opção correta abaixo — os totais do
-                fechamento recalculam na hora.
+              <p className="text-xs text-slate-500">
+                Lançou algum pedido na forma errada? Clique na opção correta abaixo — os totais
+                recalculam na hora.
               </p>
             </div>
             <div className="flex flex-wrap gap-1">
@@ -602,10 +626,10 @@ export default function CashClosingTab({
                   key={f.id}
                   type="button"
                   onClick={() => setPaymentFilter(f.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
                     paymentFilter === f.id
-                      ? 'bg-[#9B2B1B] text-white'
-                      : 'bg-white border border-[#E5D3BE] text-[#5C3D2E]'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
                   {f.label}
@@ -615,11 +639,11 @@ export default function CashClosingTab({
           </div>
 
           {confirmedOrdersList.length === 0 ? (
-            <p className="text-xs text-[#9C8272] py-4 text-center">
+            <p className="text-xs text-slate-400 py-4 text-center">
               Nenhuma venda confirmada neste filtro hoje.
             </p>
           ) : (
-            <div className="divide-y divide-[#EFE2D2] max-h-80 overflow-y-auto bg-white rounded-xl border border-[#EBDCCB]">
+            <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto bg-white rounded-xl border border-slate-200">
               {confirmedOrdersList.map((o) => {
                 const isUpdating = updatingOrderId === o.id;
                 return (
@@ -628,17 +652,21 @@ export default function CashClosingTab({
                     className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
                     <div className="flex items-center gap-2.5 min-w-[190px]">
-                      <span className="font-mono font-extrabold text-sm text-[#9B2B1B]">
+                      <span className="font-mono font-bold text-sm text-[#9B2B1B]">
                         {formatOrderNumber(o.order_number)}
                       </span>
                       <div>
-                        <p className="font-bold text-[#3A2218] leading-tight">
+                        <p className="font-semibold text-slate-900 leading-tight">
                           {o.customer_name}
                         </p>
-                        <p className="text-[11px] text-[#7A5948]">
-                          {o.origin === 'balcao' ? '🏪 Balcão' : '📱 Online'} •{' '}
-                          {formatTimeBR(o.created_at)} •{' '}
-                          <strong className="text-[#3A2218]">{formatBRL(o.total)}</strong>
+                        <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                          {o.origin === 'balcao' ? (
+                            <><Store className="w-3 h-3" /> Balcão</>
+                          ) : (
+                            <><Smartphone className="w-3 h-3" /> Online</>
+                          )}{' '}
+                          • {formatTimeBR(o.created_at)} •{' '}
+                          <strong className="font-mono text-slate-900">{formatBRL(o.total)}</strong>
                         </p>
                       </div>
                     </div>
@@ -652,10 +680,10 @@ export default function CashClosingTab({
                             type="button"
                             disabled={isUpdating}
                             onClick={() => handleFixPayment(o, pill.id)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition cursor-pointer disabled:opacity-50 ${
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer disabled:opacity-50 ${
                               selected
                                 ? pill.active
-                                : 'bg-[#FFFBF5] text-[#5C3D2E] border-[#E5D3BE] hover:border-[#9B2B1B]'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
                             }`}
                           >
                             {pill.label}
@@ -673,19 +701,19 @@ export default function CashClosingTab({
         {/* Ranking de produtos */}
         {stats.topProducts.length > 0 && (
           <div>
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#7A5948] mb-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
               Itens vendidos hoje ({stats.onlineCount} online • {stats.balcaoCount} balcão • {stats.cancelledCount} cancelados)
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {stats.topProducts.map((p) => (
                 <div
                   key={p.name}
-                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#FFFBF5] border border-[#EFE2D2] text-xs"
+                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs"
                 >
-                  <span className="font-bold text-[#3A2218] truncate pr-2">
+                  <span className="font-semibold text-slate-800 truncate pr-2">
                     {p.qty}x {p.name}
                   </span>
-                  <span className="font-extrabold text-[#9B2B1B] shrink-0">
+                  <span className="font-mono font-bold text-slate-900 shrink-0">
                     {formatBRL(p.revenue)}
                   </span>
                 </div>
@@ -696,29 +724,31 @@ export default function CashClosingTab({
       </section>
       )}
 
-      {/* Preferências deste Computador: Voz em Fila + WhatsApp sem acumular abas */}
-      <section className="bg-white rounded-2xl border border-[#EBDCCB] p-5 shadow-xs space-y-4">
-        <div className="flex items-center gap-2">
-          <Mic className="w-5 h-5 text-[#9B2B1B]" />
+      {/* Preferências deste Computador */}
+      <section className="glass-card rounded-2xl p-5 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-slate-900/5 border border-slate-200/80 flex items-center justify-center text-slate-700">
+            <Mic className="w-4 h-4" />
+          </div>
           <div>
-            <h3 className="font-display text-lg font-bold text-[#3A2218]">
+            <h3 className="text-base font-bold text-slate-900">
               Anúncio por Voz em Fila & WhatsApp (deste computador)
             </h3>
-            <p className="text-xs text-[#7A5948]">
+            <p className="text-xs text-slate-500">
               100% gratuito usando a voz do navegador — fala um pedido de cada vez em ordem, sem atropelar.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] p-3.5 space-y-2.5">
-            <label className="block text-xs font-extrabold text-[#3A2218]">
-              🗣️ Quando falar o pedido em voz alta no caixa?
+          <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-2.5">
+            <label className="block text-xs font-bold text-slate-800">
+              Quando falar o pedido em voz alta no caixa?
             </label>
             <select
               value={caixaPrefs?.voiceMode || 'off'}
               onChange={(e) => onCaixaPrefsChange?.({ voiceMode: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-bold"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800"
             >
               <option value="off">Desligado (somente bipes)</option>
               <option value="ready_only">Somente quando ficar PRONTO p/ retirada</option>
@@ -728,8 +758,8 @@ export default function CashClosingTab({
 
             {availableVoices.length > 0 && (
               <div>
-                <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">
-                  Escolher voz instalada (no Microsoft Edge libera Francisca / Antonio Neural!):
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Voz instalada (no Microsoft Edge libera Francisca / Antonio Neural):
                 </label>
                 <select
                   value={caixaPrefs?.voiceName || ''}
@@ -737,7 +767,7 @@ export default function CashClosingTab({
                     setPreferredVoiceName(e.target.value);
                     onCaixaPrefsChange?.({ voiceName: e.target.value });
                   }}
-                  className="w-full px-3 py-1.5 rounded-xl border border-[#DFCBB4] bg-white text-xs font-semibold"
+                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800"
                 >
                   <option value="">Automática (prioriza voz Neural / Natural)</option>
                   {availableVoices.map((v) => (
@@ -755,31 +785,32 @@ export default function CashClosingTab({
                 setPreferredVoiceName(caixaPrefs?.voiceName || '');
                 enqueueVoiceAnnouncement('Pedido 10, Maria Eduarda, pronto para retirada.');
               }}
-              className="px-3.5 py-1.5 rounded-lg bg-[#3A2218] hover:bg-[#24130C] text-white text-xs font-bold cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              🔊 Testar exemplo de voz
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Testar exemplo de voz</span>
             </button>
           </div>
 
-          <div className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] p-3.5 space-y-2.5">
-            <label className="block text-xs font-extrabold text-[#3A2218] flex items-center gap-1.5">
-              <MessageCircle className="w-4 h-4 text-emerald-700" />
+          <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-2.5">
+            <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <MessageCircle className="w-4 h-4 text-emerald-600" />
               <span>Como abrir o WhatsApp ao avisar cliente?</span>
             </label>
             <select
               value={caixaPrefs?.whatsappMode || 'app'}
               onChange={(e) => onCaixaPrefsChange?.({ whatsappMode: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] bg-white text-sm font-bold"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800"
             >
               <option value="app">
-                App WhatsApp do Windows (RECOMENDADO — não abre nenhuma aba no Chrome)
+                App WhatsApp do Windows (RECOMENDADO — não abre abas extras)
               </option>
               <option value="web">
                 WhatsApp Web no navegador (reutiliza sempre 1 única aba)
               </option>
             </select>
-            <p className="text-[11px] text-[#7A5948]">
-              Acaba com o acúmulo de abas "Compartilhe no WhatsApp" no Chrome!
+            <p className="text-[11px] text-slate-500">
+              Evita o acúmulo de abas abertas ao avisar os clientes.
             </p>
           </div>
         </div>
@@ -788,12 +819,14 @@ export default function CashClosingTab({
       {/* Configurações Gerais e Impressora */}
       <form
         onSubmit={handleSaveSettings}
-        className="bg-white rounded-2xl border border-[#EBDCCB] p-5 shadow-xs space-y-5"
+        className="glass-card rounded-2xl p-5 space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Settings className="w-5 h-5 text-[#9B2B1B]" />
-            <h3 className="font-display text-lg font-bold text-[#3A2218]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-slate-900/5 border border-slate-200/80 flex items-center justify-center text-slate-700">
+              <Settings className="w-4 h-4" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900">
               Configurações da Loja, Pix e Impressora Térmica
             </h3>
           </div>
@@ -801,7 +834,7 @@ export default function CashClosingTab({
             <button
               type="button"
               onClick={onTestPrint}
-              className="px-3.5 py-2 rounded-xl bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#3A2218] text-xs font-bold border border-[#E5D3BE] flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>Testar Impressão</span>
@@ -809,7 +842,7 @@ export default function CashClosingTab({
             <button
               type="button"
               onClick={handleResetCounter}
-              className="px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold border border-red-200 flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold border border-red-200 flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Zerar nº (#001)</span>
@@ -819,79 +852,79 @@ export default function CashClosingTab({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-bold mb-1">Nome do restaurante</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Nome do restaurante</label>
             <input
               type="text"
               value={form.store_name || ''}
               onChange={(e) => setForm({ ...form, store_name: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">WhatsApp dos pedidos (com 55+DDD)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">WhatsApp dos pedidos (com 55+DDD)</label>
             <input
               type="text"
               value={form.whatsapp || ''}
               onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">PIN de acesso ao /caixa</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">PIN de acesso ao /caixa</label>
             <input
               type="password"
               value={form.caixa_pin || ''}
               onChange={(e) => setForm({ ...form, caixa_pin: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-mono"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold mb-1">Chave Pix (para QR Code EMV)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Chave Pix (para QR Code EMV)</label>
             <input
               type="text"
               value={form.pix_key || ''}
               onChange={(e) => setForm({ ...form, pix_key: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">Chave Pix exibida (com máscara)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Chave Pix exibida (com máscara)</label>
             <input
               type="text"
               value={form.pix_key_display || ''}
               onChange={(e) => setForm({ ...form, pix_key_display: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">Banco / Instituição</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Banco / Instituição</label>
             <input
               type="text"
               value={form.pix_bank_name || ''}
               onChange={(e) => setForm({ ...form, pix_bank_name: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold mb-1">Preço especial até (horário Bahia)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Preço especial até (horário Bahia)</label>
             <input
               type="time"
               value={form.promo_cutoff_time || '20:00'}
               onChange={(e) => setForm({ ...form, promo_cutoff_time: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">Tempo de reserva do Pix (minutos)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Tempo de reserva do Pix (minutos)</label>
             <input
               type="number"
               min={1}
               max={60}
               value={form.reservation_minutes || 6}
               onChange={(e) => setForm({ ...form, reservation_minutes: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
             />
           </div>
           <div className="flex items-center gap-2 pt-5">
@@ -900,30 +933,30 @@ export default function CashClosingTab({
               type="checkbox"
               checked={Boolean(form.promo_enabled)}
               onChange={(e) => setForm({ ...form, promo_enabled: e.target.checked })}
-              className="w-4 h-4 accent-[#9B2B1B]"
+              className="w-4 h-4 accent-slate-900"
             />
-            <label htmlFor="promo_enabled_chk" className="text-xs font-bold text-[#3A2218]">
+            <label htmlFor="promo_enabled_chk" className="text-xs font-semibold text-slate-700">
               Ativar tabela de preço promocional até o horário
             </label>
           </div>
 
           <div>
-            <label className="block text-xs font-bold mb-1">Largura da bobina térmica</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Largura da bobina térmica</label>
             <select
               value={form.printer_width || '80mm'}
               onChange={(e) => setForm({ ...form, printer_width: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm bg-white"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
             >
               <option value="80mm">80 mm (Bobina padrão)</option>
               <option value="58mm">58 mm (Bobina estreita)</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">Quantidade de vias por comanda</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Quantidade de vias por comanda</label>
             <select
               value={form.print_copies || 1}
               onChange={(e) => setForm({ ...form, print_copies: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm bg-white"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
             >
               <option value={1}>1 via</option>
               <option value={2}>2 vias (ex: Cozinha + Balcão)</option>
@@ -935,35 +968,38 @@ export default function CashClosingTab({
               type="checkbox"
               checked={form.print_prices !== false}
               onChange={(e) => setForm({ ...form, print_prices: e.target.checked })}
-              className="w-4 h-4 accent-[#9B2B1B]"
+              className="w-4 h-4 accent-slate-900"
             />
-            <label htmlFor="print_prices_chk" className="text-xs font-bold text-[#3A2218]">
+            <label htmlFor="print_prices_chk" className="text-xs font-semibold text-slate-700">
               Imprimir valores na comanda da cozinha
             </label>
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-bold mb-1">Mensagem exibida quando pausar pedidos</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Mensagem exibida quando pausar pedidos</label>
           <input
             type="text"
             value={form.pause_message || ''}
             onChange={(e) => setForm({ ...form, pause_message: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
           />
         </div>
 
-        <div className="flex items-center justify-between pt-2">
-          <p className="text-xs text-[#7A5948]">
-            💡 Impressão direta sem janela do Windows: abra o Chrome com{' '}
-            <code className="bg-[#FBF3E7] px-1.5 py-0.5 rounded font-mono text-[#9B2B1B]">
-              --kiosk-printing
-            </code>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <p className="text-xs text-slate-500 flex items-center gap-1.5">
+            <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>
+              Impressão direta sem janela: abra o navegador com{' '}
+              <code className="bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded font-mono text-slate-800">
+                --kiosk-printing
+              </code>
+            </span>
           </p>
           <button
             type="submit"
             disabled={saving}
-            className="px-5 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
           >
             {savedToast ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
             <span>{saving ? 'Salvando...' : savedToast ? 'Salvo!' : 'Salvar Configurações'}</span>

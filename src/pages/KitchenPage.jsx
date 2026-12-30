@@ -14,6 +14,7 @@ import {
   History,
   RotateCcw,
   X,
+  Flame,
 } from 'lucide-react';
 import {
   fetchStoreBundle,
@@ -21,6 +22,7 @@ import {
   subscribeRealtime,
   updateOrderStatus,
 } from '../lib/store';
+import ProductAvatar from '../components/ProductAvatar';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { formatElapsed, formatOrderNumber, formatTimeBR } from '../lib/format';
 import {
@@ -457,24 +459,25 @@ export default function KitchenPage() {
 
         {/* BLOCO EM DESTAQUE: RESUMO RÁPIDO DE PRODUÇÃO (ATUALIZA AO VIVO) */}
         {preparingOrders.length > 0 && (
-          <section className="rounded-3xl bg-gradient-to-br from-[#352016] to-[#26160F] border-2 border-[#F4B942] p-4 sm:p-5 shadow-2xl space-y-4">
+          <section className="rounded-3xl bg-slate-900/95 border border-amber-400/50 p-4 sm:p-5 shadow-2xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#F4B942] flex items-center gap-2">
-                  <span>🔥 RESUMO RÁPIDO — PREPARAR AGORA</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#F4B942] text-[#26160F] text-xs font-black">
+                <p className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+                  <span>RESUMO RÁPIDO — PREPARAR AGORA</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-mono text-xs font-bold">
                     {groupedSummary.totalUnits}{' '}
                     {groupedSummary.totalUnits === 1 ? 'item' : 'itens'}
                   </span>
                 </p>
-                <p className="text-xs text-[#E7C9AB] mt-0.5">
+                <p className="text-xs text-slate-400 mt-0.5">
                   Soma automática de todos os {preparingOrders.length}{' '}
                   {preparingOrders.length === 1 ? 'pedido em preparo' : 'pedidos em preparo'} — atualiza ao vivo
                 </p>
               </div>
 
               {/* Filtro rápido Tudo / Cozinha / Cantina */}
-              <div className="flex items-center gap-1 bg-[#1A0F0A] p-1 rounded-xl border border-[#4A2E21]">
+              <div className="flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-700/80">
                 {[
                   { id: 'all', label: 'Tudo' },
                   { id: 'cozinha', label: 'Cozinha' },
@@ -484,10 +487,10 @@ export default function KitchenPage() {
                     key={opt.id}
                     type="button"
                     onClick={() => setSummaryFilter(opt.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer touch-manipulation ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer touch-manipulation ${
                       summaryFilter === opt.id
-                        ? 'bg-[#F28C28] text-[#26160F]'
-                        : 'text-[#E7C9AB] hover:text-white'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -497,7 +500,7 @@ export default function KitchenPage() {
             </div>
 
             {groupedSummary.categories.length === 0 ? (
-              <p className="text-xs text-[#D6B89C] py-2">
+              <p className="text-xs text-slate-400 py-2">
                 Nenhum item pendente neste filtro.
               </p>
             ) : (
@@ -505,17 +508,17 @@ export default function KitchenPage() {
                 {groupedSummary.categories.map((group) => (
                   <div
                     key={group.category}
-                    className="rounded-2xl bg-[#1A100B] border border-[#5B3B2B] p-3.5 flex flex-col gap-2.5 shadow-inner"
+                    className="rounded-2xl bg-slate-950/80 border border-slate-700/80 p-3.5 flex flex-col gap-2.5 shadow-inner"
                   >
-                    {/* Total da Categoria em destaque gigante */}
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3D261C]">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-2xl shrink-0">{group.emoji}</span>
-                        <span className="font-display text-base sm:text-lg font-extrabold uppercase tracking-wide text-[#FFF8EF] truncate">
+                    {/* Total da Categoria com foto real */}
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <ProductAvatar product={{ name: group.category, category: group.category }} size="sm" />
+                        <span className="text-sm sm:text-base font-bold uppercase tracking-wide text-white truncate">
                           {group.category}
                         </span>
                       </div>
-                      <span className="min-w-11 px-2.5 py-1 rounded-xl bg-[#F4B942] text-[#26160F] font-black text-2xl leading-none text-center shrink-0">
+                      <span className="min-w-11 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 font-mono font-bold text-2xl leading-none text-center shrink-0">
                         {group.totalQty}
                       </span>
                     </div>
@@ -525,12 +528,12 @@ export default function KitchenPage() {
                       {group.variants.map((v) => (
                         <div
                           key={v.label}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#2E1C14] border border-[#523527]"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700/70"
                         >
-                          <span className="text-base font-black text-[#F4B942] leading-none">
+                          <span className="font-mono text-base font-bold text-amber-400 leading-none">
                             {v.qty}x
                           </span>
-                          <span className="text-xs sm:text-sm font-bold text-[#FFF8EF] leading-tight">
+                          <span className="text-xs sm:text-sm font-semibold text-slate-100 leading-tight">
                             {v.label}
                           </span>
                         </div>

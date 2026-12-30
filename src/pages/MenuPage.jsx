@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   Receipt,
   MapPin,
+  CupSoda,
+  GlassWater,
 } from 'lucide-react';
 import {
   fetchStoreBundle,
@@ -23,6 +25,7 @@ import {
   parseProductMeta,
   subscribeRealtime,
 } from '../lib/store';
+import ProductAvatar from '../components/ProductAvatar';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
   formatBRL,
@@ -349,57 +352,57 @@ export default function MenuPage() {
   const isBlocked = !settings?.is_open || settings?.orders_paused;
 
   return (
-    <div className="min-h-screen bg-[#FBF3E7] pb-28">
+    <div className="min-h-screen pb-28">
       {/* Aviso discreto caso ainda esteja em Modo Demo Local */}
       {!isSupabaseConfigured && (
-        <div className="bg-[#3A2218] text-[#FDE5C2] text-xs px-4 py-2 flex items-center justify-between gap-2">
+        <div className="bg-slate-900 text-slate-200 text-xs px-4 py-2 flex items-center justify-between gap-2">
           <span>
-            🧪 <strong>Modo Teste Local</strong> (sem Supabase conectado ainda). Abra{' '}
-            <Link to="/caixa" className="underline font-bold text-[#F4B942]">
+            <strong>Modo Teste Local</strong> (sem Supabase conectado ainda). Abra{' '}
+            <Link to="/caixa" className="underline font-bold text-amber-300">
               /caixa
             </Link>{' '}
-            em outra aba para testar em tempo real!
+            em outra aba para testar em tempo real.
           </span>
         </div>
       )}
 
-      {/* Banner Hero com identidade visual da logo */}
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#9B2B1B] via-[#A8321F] to-[#7E2114] text-[#FFF8EF] shadow-lg">
-        <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#F28C28]/20 blur-2xl pointer-events-none" />
-        <div className="absolute -left-10 bottom-0 w-40 h-40 rounded-full bg-[#F4B942]/15 blur-2xl pointer-events-none" />
+      {/* Banner Hero Liquid Glass 2026 */}
+      <header className="relative overflow-hidden glass-header text-white">
+        <div className="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#9B2B1B]/30 blur-3xl pointer-events-none" />
+        <div className="absolute -left-10 bottom-0 w-44 h-44 rounded-full bg-amber-500/15 blur-3xl pointer-events-none" />
 
         <div className="max-w-2xl mx-auto px-4 pt-5 pb-6 relative">
           <div className="flex items-center gap-4">
             <img
               src="/logo.jpg"
               alt="Casinha de Vó"
-              className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover border-[3px] border-[#F4B942] shadow-md shrink-0 bg-[#FBF1E3]"
+              className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl object-cover ring-1 ring-white/25 shadow-lg shrink-0 bg-white"
             />
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1.5">
                 {!settings?.is_open ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-red-950/70 text-red-200 border border-red-400/30">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-200 border border-red-400/30">
                     <span className="w-2 h-2 rounded-full bg-red-400" />
                     Fechado agora
                   </span>
                 ) : settings?.orders_paused ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-950/70 text-amber-200 border border-amber-400/40">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
                     <PauseCircle className="w-3.5 h-3.5" />
                     Pedidos pausados
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-950/60 text-emerald-200 border border-emerald-400/40">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                     Aberto para pedidos
                   </span>
                 )}
               </div>
 
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-white">
                 {settings?.store_name || 'Casinha de Vó'}
               </h1>
-              <p className="text-xs sm:text-sm text-[#FCE4C4]/90 mt-0.5 flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <p className="text-xs sm:text-sm text-slate-300 mt-0.5 flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                 <span className="truncate">
                   {settings?.subtitle || 'Restaurante e Cafeteria'} • Retirada no balcão
                 </span>
@@ -412,20 +415,20 @@ export default function MenuPage() {
             <div
               className={`mt-4 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 border ${
                 promo.active
-                  ? 'bg-[#F4B942]/18 border-[#F4B942]/45 text-[#FFF8EF]'
-                  : 'bg-black/20 border-white/15 text-[#FCE4C4]/80'
+                  ? 'bg-white/10 border-white/15 text-white backdrop-blur-md'
+                  : 'bg-white/5 border-white/10 text-slate-300'
               }`}
             >
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#F4B942] shrink-0" />
-                <span className="text-xs sm:text-sm font-semibold">
+                <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                <span className="text-xs sm:text-sm font-medium">
                   {promo.active
-                    ? `Preço especial para pedidos até as ${promo.cutoffLabel}!`
+                    ? `Preço especial para pedidos até as ${promo.cutoffLabel}`
                     : `Preço especial encerrado às ${promo.cutoffLabel} (valores normais)`}
                 </span>
               </div>
               {promo.active && (
-                <div className="inline-flex items-center gap-1.5 bg-[#3A2218]/75 text-[#F4B942] font-mono text-xs sm:text-sm font-bold px-2.5 py-1 rounded-lg">
+                <div className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-300/30 text-amber-200 font-mono text-xs sm:text-sm font-bold px-2.5 py-1 rounded-lg tabular-nums">
                   <Clock className="w-3.5 h-3.5" />
                   <span>{formatCountdownLong(promo.secondsRemaining)}</span>
                 </div>
@@ -435,25 +438,25 @@ export default function MenuPage() {
         </div>
       </header>
 
-      {/* Banner do último pedido do aluno */}
+      {/* Banner do último pedido */}
       {lastOrder && (
         <div className="max-w-2xl mx-auto px-4 mt-3">
           <Link
             to={`/pedido/${lastOrder.id}?t=${lastOrder.token}`}
-            className="flex items-center justify-between gap-3 bg-white border border-[#E7D5BF] hover:border-[#F28C28] rounded-2xl px-4 py-3 shadow-sm transition"
+            className="flex items-center justify-between gap-3 glass-card hover:border-slate-300 rounded-2xl px-4 py-3 transition"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#F28C28]/15 text-[#9B2B1B] flex items-center justify-center">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-slate-900/5 border border-slate-200 text-slate-700 flex items-center justify-center">
                 <Receipt className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#7A5948]">Seu último pedido</p>
-                <p className="text-sm font-extrabold text-[#3A2218]">
+                <p className="text-[11px] font-medium text-slate-500">Seu último pedido</p>
+                <p className="text-sm font-bold text-slate-900">
                   Acompanhar Pedido {formatOrderNumber(lastOrder.order_number)}
                 </p>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#9B2B1B]" />
+            <ArrowRight className="w-4 h-4 text-slate-500" />
           </Link>
         </div>
       )}
@@ -461,7 +464,7 @@ export default function MenuPage() {
       {/* Aviso de Pausa ou Loja Fechada */}
       {isBlocked && (
         <div className="max-w-2xl mx-auto px-4 mt-4">
-          <div className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 flex items-start gap-3 text-amber-950 shadow-sm">
+          <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-4 flex items-start gap-3 text-amber-950 shadow-xs">
             <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <p className="font-bold text-sm">
@@ -480,9 +483,9 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Navegação Horizontal de Categorias */}
-      <nav className="sticky top-0 z-20 bg-[#FBF3E7]/95 backdrop-blur-md border-b border-[#EBDCCB] mt-3">
-        <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+      {/* Navegação Horizontal Liquid Glass de Categorias */}
+      <nav className="sticky top-0 z-20 glass-bar mt-3">
+        <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {categories.map((cat) => {
             const active = selectedCategory === cat;
             return (
@@ -490,10 +493,10 @@ export default function MenuPage() {
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? 'bg-[#9B2B1B] text-[#FFF8EF] shadow-sm'
-                    : 'bg-white text-[#5C3D2E] border border-[#E7D5BF] hover:border-[#F28C28]'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-white/80 text-slate-600 border border-slate-200/80 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 {cat}
@@ -506,7 +509,6 @@ export default function MenuPage() {
       {/* Lista de Produtos por Categoria */}
       <main className="max-w-2xl mx-auto px-4 pt-5 space-y-7">
         {groupedByCategory.map(({ category, items }) => {
-          // Verifica se esta categoria compartilha algum pool (ex: Beijus)
           const sharedPoolId = items.find((i) => i.stock_mode === 'shared')?.stock_pool_id;
           const sharedPool = sharedPoolId ? poolMap[sharedPoolId] : null;
           const sharedUsed = sharedPoolId ? poolUsedInCart[sharedPoolId] || 0 : 0;
@@ -514,17 +516,17 @@ export default function MenuPage() {
           return (
             <section key={category} className="animate-fade-up">
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="font-display text-xl font-bold text-[#3A2218]">
+                <h2 className="text-base font-bold text-slate-900 tracking-tight">
                   {category}
                 </h2>
                 {sharedPool && (
                   <span
-                    className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border tabular-nums ${
                       sharedPool.stock_qty === 0
                         ? 'bg-red-50 text-red-700 border-red-200'
                         : sharedPool.stock_qty <= 5
-                        ? 'bg-amber-50 text-amber-800 border-amber-300'
-                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     }`}
                   >
                     {sharedPool.stock_qty === 0
@@ -553,48 +555,50 @@ export default function MenuPage() {
                   return (
                     <div
                       key={prod.id}
-                      className={`rounded-2xl p-4 border transition flex items-center justify-between gap-3 ${
+                      className={`rounded-2xl p-3.5 transition flex items-center justify-between gap-3 ${
                         soldOut
-                          ? 'bg-[#F3E9DC]/70 border-[#E5D5C3] opacity-65'
+                          ? 'bg-slate-100/80 border border-slate-200/80 opacity-60'
                           : qtyInCart > 0
-                          ? 'bg-white border-[#F28C28] ring-1 ring-[#F28C28]/40 shadow-sm'
-                          : 'bg-white border-[#EBDCCB] hover:border-[#F28C28]/60 shadow-xs'
+                          ? 'bg-white border border-slate-900 ring-1 ring-slate-900/15 shadow-md'
+                          : 'glass-card hover:border-slate-300'
                       }`}
                     >
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="w-12 h-12 rounded-2xl bg-[#FFF4E4] border border-[#F3DFC6] flex items-center justify-center text-2xl shrink-0">
-                          {prod.emoji || '🍽️'}
-                        </div>
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <ProductAvatar
+                          product={prod}
+                          size="lg"
+                          className={soldOut ? 'grayscale opacity-70' : ''}
+                        />
                         <div className="min-w-0 flex-1">
-                          <h3 className="font-bold text-[15px] text-[#3A2218] leading-snug">
+                          <h3 className="font-semibold text-[15px] text-slate-900 leading-snug">
                             {prod.name}
                           </h3>
                           {parsedFlavors.length > 0 ? (
-                            <p className="text-xs text-[#7A5948] mt-0.5 line-clamp-2">
+                            <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
                               ({parsedFlavors.map((f) => f.name).join(', ')})
                               {hasContainer ? ' • Copo ou Jarra' : ''}
                             </p>
                           ) : parseProductMeta(prod).cleanDescription ? (
-                            <p className="text-xs text-[#7A5948] mt-0.5 line-clamp-2">
+                            <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
                               {parseProductMeta(prod).cleanDescription}
                               {hasContainer ? ' • Copo ou Jarra' : ''}
                             </p>
                           ) : hasContainer ? (
-                            <p className="text-xs text-[#7A5948] mt-0.5">Copo ou Jarra</p>
+                            <p className="text-xs text-slate-500 mt-0.5">Copo ou Jarra</p>
                           ) : null}
 
                           {/* Preço */}
-                          <div className="flex flex-wrap items-baseline gap-2 mt-2">
+                          <div className="flex flex-wrap items-baseline gap-2 mt-1.5 tabular-nums">
                             {hasDiscount && (
-                              <span className="text-xs text-[#9C8272] line-through font-medium">
+                              <span className="text-xs text-slate-400 line-through font-mono">
                                 {formatBRL(normalPrice)}
                               </span>
                             )}
-                            <span className="text-base font-extrabold text-[#9B2B1B]">
+                            <span className="font-mono text-base font-bold text-[#9B2B1B]">
                               {formatBRL(displayPrice)}
                             </span>
                             {hasDiscount && (
-                              <span className="text-[10px] font-extrabold uppercase tracking-wide bg-[#F4B942]/30 text-[#7A4B00] px-1.5 py-0.5 rounded">
+                              <span className="text-[10px] font-bold uppercase tracking-wide bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded">
                                 Até {promo.cutoffLabel}
                               </span>
                             )}
@@ -603,32 +607,40 @@ export default function MenuPage() {
                           {/* Indicador de Estoque */}
                           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
                             {soldOut ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700 bg-red-50 px-2 py-0.5 rounded-full">
-                                🔴 Esgotado
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200/80 px-2 py-0.5 rounded-full">
+                                <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                Esgotado
                               </span>
                             ) : prod.stock_mode === 'individual' ? (
                               <span
-                                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
                                   avail <= 3
-                                    ? 'bg-amber-100 text-amber-900'
-                                    : 'bg-emerald-50 text-emerald-800'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
                                 }`}
                               >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    avail <= 3 ? 'bg-amber-500' : 'bg-emerald-500'
+                                  }`}
+                                />
                                 {avail <= 3
-                                  ? `🟠 Últimas ${avail} un.`
-                                  : `🟢 ${avail} disponíveis`}
+                                  ? `Últimas ${avail} un.`
+                                  : `${avail} disponíveis`}
                               </span>
                             ) : prod.stock_mode === 'shared' ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">
-                                🟢 Disponível ({avail} un. no saldo)
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Disponível ({avail} un.)
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E6F78] bg-[#478D96]/12 px-2 py-0.5 rounded-full">
-                                🟢 Disponível hoje
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-full">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Disponível hoje
                               </span>
                             )}
                             {parsedFlavors.length > 0 && !soldOut && (
-                              <span className="text-[11px] text-[#7A5948] font-medium">
+                              <span className="text-[11px] text-slate-500 font-medium">
                                 • {availableFlavors.length > 0
                                   ? `${availableFlavors.length} sabor(es) hoje`
                                   : 'Verificar disponibilidade'}
@@ -644,28 +656,28 @@ export default function MenuPage() {
                           <button
                             type="button"
                             disabled
-                            className="px-3 py-2 rounded-xl bg-[#E9DDD0] text-[#8E7768] text-xs font-bold cursor-not-allowed"
+                            className="px-3 py-2 rounded-xl bg-slate-200/80 text-slate-500 text-xs font-semibold cursor-not-allowed"
                           >
                             {soldOut ? 'Esgotado' : 'Pausado'}
                           </button>
                         ) : qtyInCart > 0 && !hasChoices ? (
-                          <div className="flex items-center gap-1.5 bg-[#FFF4E4] border border-[#F28C28]/50 rounded-xl p-1">
+                          <div className="flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-xl p-1">
                             <button
                               type="button"
                               onClick={() => updateQty(prod, -1, '')}
-                              className="w-8 h-8 rounded-lg bg-white text-[#9B2B1B] flex items-center justify-center shadow-xs active:scale-95 transition cursor-pointer"
+                              className="w-8 h-8 rounded-lg bg-white text-slate-700 flex items-center justify-center shadow-2xs active:scale-95 transition cursor-pointer"
                               aria-label="Remover"
                             >
                               <Minus className="w-4 h-4" />
                             </button>
-                            <span className="w-6 text-center font-extrabold text-sm text-[#3A2218]">
+                            <span className="w-6 text-center font-mono font-bold text-sm text-slate-900">
                               {qtyInCart}
                             </span>
                             <button
                               type="button"
                               onClick={() => updateQty(prod, 1, '')}
                               disabled={!canAddMore(prod)}
-                              className="w-8 h-8 rounded-lg bg-[#9B2B1B] disabled:bg-[#D5C3B3] text-white flex items-center justify-center shadow-xs active:scale-95 transition cursor-pointer disabled:cursor-not-allowed"
+                              className="w-8 h-8 rounded-lg bg-slate-900 disabled:bg-slate-300 text-white flex items-center justify-center shadow-2xs active:scale-95 transition cursor-pointer disabled:cursor-not-allowed"
                               aria-label="Adicionar"
                             >
                               <Plus className="w-4 h-4" />
@@ -676,7 +688,7 @@ export default function MenuPage() {
                             type="button"
                             onClick={() => handleAddClick(prod)}
                             disabled={!canAddMore(prod)}
-                            className="px-3.5 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] disabled:bg-[#D5C3B3] text-white text-xs font-extrabold flex items-center gap-1 shadow-sm active:scale-95 transition cursor-pointer disabled:cursor-not-allowed"
+                            className="px-3.5 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] disabled:bg-slate-300 text-white text-xs font-semibold flex items-center gap-1 shadow-xs active:scale-95 transition cursor-pointer disabled:cursor-not-allowed"
                           >
                             <Plus className="w-4 h-4" />
                             {hasChoices
@@ -696,20 +708,20 @@ export default function MenuPage() {
         })}
 
         {/* Rodapé discreto */}
-        <footer className="pt-4 pb-8 text-center text-xs text-[#8C6D5A] space-y-1">
-          <p className="font-semibold text-[#5C3D2E]">{settings?.store_name} • {settings?.address}</p>
+        <footer className="pt-4 pb-8 text-center text-xs text-slate-400 space-y-1">
+          <p className="font-semibold text-slate-600">{settings?.store_name} • {settings?.address}</p>
           <p>
             Acesso da equipe:{' '}
-            <Link to="/caixa" className="underline hover:text-[#9B2B1B] font-semibold">
+            <Link to="/caixa" className="underline hover:text-slate-900 font-semibold">
               Painel do Caixa
             </Link>
           </p>
         </footer>
       </main>
 
-      {/* Barra Flutuante do Carrinho */}
+      {/* Barra Flutuante Liquid Glass do Carrinho */}
       {cartCount > 0 && !isBlocked && (
-        <div className="fixed bottom-0 inset-x-0 z-30 p-3 bg-gradient-to-t from-[#FBF3E7] via-[#FBF3E7]/95 to-transparent">
+        <div className="fixed bottom-0 inset-x-0 z-30 p-3 bg-gradient-to-t from-[#EEF2F6] via-[#EEF2F6]/90 to-transparent">
           <div className="max-w-2xl mx-auto">
             <button
               type="button"
@@ -717,22 +729,22 @@ export default function MenuPage() {
                 setErrorMsg('');
                 setCheckoutOpen(true);
               }}
-              className="w-full bg-[#9B2B1B] hover:bg-[#812214] text-white rounded-2xl px-5 py-3.5 shadow-xl shadow-[#9B2B1B]/25 flex items-center justify-between gap-3 active:scale-[0.99] transition cursor-pointer"
+              className="w-full glass-dark-card hover:bg-slate-900 text-white rounded-2xl px-5 py-3.5 flex items-center justify-between gap-3 active:scale-[0.99] transition cursor-pointer"
             >
               <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-white/15 font-extrabold text-sm flex items-center justify-center">
+                <span className="w-8 h-8 rounded-xl bg-[#9B2B1B] font-mono font-bold text-sm flex items-center justify-center">
                   {cartCount}
                 </span>
                 <div className="text-left">
-                  <div className="font-extrabold text-sm leading-tight">Ver carrinho e finalizar</div>
+                  <div className="font-semibold text-sm leading-tight">Ver carrinho e finalizar</div>
                   {cartSavings > 0 && (
-                    <div className="text-[11px] text-[#F4B942] font-semibold">
+                    <div className="text-[11px] text-amber-300 font-medium">
                       Você está economizando {formatBRL(cartSavings)}
                     </div>
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-2 font-extrabold text-base">
+              <div className="flex items-center gap-2 font-mono font-bold text-base">
                 <span>{formatBRL(cartTotal)}</span>
                 <ShoppingBag className="w-5 h-5" />
               </div>
@@ -749,22 +761,25 @@ export default function MenuPage() {
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
             <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-fade-up space-y-3">
               <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-display text-lg font-bold text-[#3A2218]">
-                    {flavorModalProduct.emoji} {flavorModalProduct.name}
-                  </h3>
-                  <p className="text-xs text-[#7A5948]">
-                    {modalFlavors.length > 0 && modalHasContainer
-                      ? 'Escolha Copo ou Jarra e o sabor desejado'
-                      : modalHasContainer
-                      ? 'Escolha como deseja receber'
-                      : 'Selecione o sabor desejado'}
-                  </p>
+                <div className="flex items-center gap-3">
+                  <ProductAvatar product={flavorModalProduct} size="sm" />
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      {flavorModalProduct.name}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {modalFlavors.length > 0 && modalHasContainer
+                        ? 'Escolha Copo ou Jarra e o sabor desejado'
+                        : modalHasContainer
+                        ? 'Escolha como deseja receber'
+                        : 'Selecione o sabor desejado'}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setFlavorModalProduct(null)}
-                  className="p-2 rounded-full hover:bg-[#FBF3E7] cursor-pointer"
+                  className="p-2 rounded-full hover:bg-slate-100 text-slate-500 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -772,19 +787,23 @@ export default function MenuPage() {
 
               {/* Opção Copo ou Jarra (somente sucos 500ml) */}
               {modalHasContainer && modalFlavors.length > 0 && (
-                <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FBF3E7] border border-[#EBDCCB]">
+                <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 border border-slate-200">
                   {['Copo', 'Jarra'].map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setSelectedContainer(opt)}
-                      className={`py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                      className={`py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                         selectedContainer === opt
-                          ? 'bg-[#9B2B1B] text-white shadow-xs'
-                          : 'bg-white text-[#5C3D2E] hover:bg-[#FFF8EF]'
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'bg-white text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                      {opt === 'Copo' ? (
+                        <><CupSoda className="w-3.5 h-3.5" /> Copo</>
+                      ) : (
+                        <><GlassWater className="w-3.5 h-3.5" /> Jarra</>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -877,8 +896,12 @@ export default function MenuPage() {
                         key={opt}
                         className="flex items-center justify-between p-3 rounded-xl border border-[#EBDCCB] bg-[#FFFBF5]"
                       >
-                        <span className="font-bold text-sm text-[#3A2218]">
-                          {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                        <span className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
+                          {opt === 'Copo' ? (
+                            <><CupSoda className="w-4 h-4 text-slate-500" /> Copo</>
+                          ) : (
+                            <><GlassWater className="w-4 h-4 text-slate-500" /> Jarra</>
+                          )}
                         </span>
                         <div className="flex items-center gap-2">
                           {q > 0 && (

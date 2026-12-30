@@ -20,6 +20,9 @@ import {
   Tag,
   PauseCircle,
   Eye,
+  CircleDollarSign,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import {
   bulkUpdateProducts,
@@ -37,6 +40,7 @@ import {
 } from '../lib/store';
 import { formatBRL } from '../lib/format';
 import JuiceFlavorsPanel from './JuiceFlavorsPanel';
+import ProductAvatar from './ProductAvatar';
 
 const EMPTY_FORM = {
   id: null,
@@ -46,7 +50,7 @@ const EMPTY_FORM = {
   name: '',
   description: '',
   category: 'Pastéis',
-  emoji: '🍽️',
+  emoji: '',
   normal_price: '10.00',
   promo_price: '8.00',
   stock_mode: 'individual',
@@ -64,21 +68,18 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
   const [codesMap, setCodesMap] = useState(() => getProductCodesMap());
   const [searchTerm, setSearchTerm] = useState('');
   const [catFilter, setCatFilter] = useState('Todas');
-  const [statusFilter, setStatusFilter] = useState('all'); // all | low | controlled | uncontrolled | balcao | paused | noprice
+  const [statusFilter, setStatusFilter] = useState('all');
   const [saving, setSaving] = useState(false);
 
-  // Pools
   const [newPoolName, setNewPoolName] = useState('');
   const [newPoolQty, setNewPoolQty] = useState(20);
   const [showNewPool, setShowNewPool] = useState(false);
 
-  // Edição rápida de preço na linha (ideal para itens recém-cadastrados com R$ 0,00)
   const [inlinePriceId, setInlinePriceId] = useState(null);
   const [inlinePromo, setInlinePromo] = useState('');
   const [inlineNormal, setInlineNormal] = useState('');
   const [inlineQty, setInlineQty] = useState('');
 
-  // Alterar em Lote
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkQtyInput, setBulkQtyInput] = useState('');
@@ -184,7 +185,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
       name: prod.name,
       description: meta.cleanDescription,
       category: prod.category,
-      emoji: prod.emoji || '🍽️',
+      emoji: prod.emoji || '',
       normal_price: String(prod.normal_price),
       promo_price: String(prod.promo_price),
       stock_mode: prod.stock_mode,
@@ -209,7 +210,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
       name: `${prod.name} (Cópia)`,
       description: meta.cleanDescription,
       category: prod.category,
-      emoji: prod.emoji || '🍽️',
+      emoji: prod.emoji || '',
       normal_price: String(prod.normal_price),
       promo_price: String(prod.promo_price),
       stock_mode: prod.stock_mode,
@@ -273,7 +274,6 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     onRefresh();
   }
 
-  // Contadores de filtros rápidos
   const stats = useMemo(() => {
     let low = 0;
     let controlled = 0;
@@ -347,7 +347,6 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
     return res;
   }, [filteredProducts]);
 
-  // Ações em Lote
   function toggleSelect(id) {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
@@ -412,26 +411,38 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
   const allVisibleSelected =
     filteredProducts.length > 0 && filteredProducts.every((p) => selectedIds.includes(p.id));
 
+  const filterChips = [
+    { id: 'all', label: `Todos (${stats.total})`, Icon: null },
+    { id: 'low', label: `Zerado/Baixo (${stats.low})`, Icon: AlertTriangle, warn: stats.low > 0 },
+    { id: 'noprice', label: `Sem Preço (${stats.noprice})`, Icon: CircleDollarSign, highlight: stats.noprice > 0 },
+    { id: 'controlled', label: `Controlado (${stats.controlled})`, Icon: Package },
+    { id: 'uncontrolled', label: `Sem Controle (${stats.uncontrolled})`, Icon: InfinityIcon },
+    { id: 'balcao', label: `Só Balcão (${stats.balcao})`, Icon: Store },
+    { id: 'paused', label: `Pausados (${stats.paused})`, Icon: PauseCircle },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Estoques Compartilhados (Ex: Beijus) */}
-      <section className="bg-white rounded-2xl border border-[#EBDCCB] p-4 shadow-xs space-y-3">
+    <div className="space-y-5">
+      {/* Estoques Compartilhados */}
+      <section className="glass-card rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-[#9B2B1B]" />
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-slate-900/5 border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0">
+              <Layers className="w-4 h-4" />
+            </div>
             <div>
-              <h3 className="font-display text-base font-bold text-[#3A2218]">
+              <h3 className="font-semibold text-sm text-slate-900">
                 Estoques Compartilhados (Mesma Base)
               </h3>
-              <p className="text-xs text-[#7A5948]">
-                Qualquer sabor vinculado desconta deste saldo único (ex: 20 massas de beiju).
+              <p className="text-xs text-slate-500">
+                Qualquer sabor vinculado desconta deste saldo único (ex: massas de beiju).
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setShowNewPool((v) => !v)}
-            className="px-3 py-1.5 rounded-xl bg-[#FBF3E7] hover:bg-[#F3E5D3] text-[#9B2B1B] text-xs font-bold border border-[#E5D3BE] cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer transition"
           >
             + Novo estoque compartilhado
           </button>
@@ -440,32 +451,32 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
         {showNewPool && (
           <form
             onSubmit={handleCreatePool}
-            className="flex flex-wrap items-end gap-2 bg-[#FFFBF5] p-3 rounded-xl border border-[#EBDCCB]"
+            className="flex flex-wrap items-end gap-2 bg-slate-50/90 p-3 rounded-xl border border-slate-200/80"
           >
             <div className="flex-1 min-w-[180px]">
-              <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">Nome do grupo</label>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nome do grupo</label>
               <input
                 type="text"
                 required
                 value={newPoolName}
                 onChange={(e) => setNewPoolName(e.target.value)}
                 placeholder="Ex: Tapiocas / Caldos"
-                className="w-full px-3 py-1.5 rounded-lg border border-[#DFCBB4] text-sm bg-white"
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm bg-white"
               />
             </div>
             <div className="w-28">
-              <label className="block text-[11px] font-bold text-[#5C3D2E] mb-1">Qtd inicial</label>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Qtd inicial</label>
               <input
                 type="number"
                 min={0}
                 value={newPoolQty}
                 onChange={(e) => setNewPoolQty(Number(e.target.value))}
-                className="w-full px-3 py-1.5 rounded-lg border border-[#DFCBB4] text-sm bg-white"
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm bg-white"
               />
             </div>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-[#9B2B1B] text-white text-xs font-bold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer"
             >
               Criar
             </button>
@@ -476,17 +487,20 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
           {pools.map((pool) => (
             <div
               key={pool.id}
-              className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FFF8EF] border border-[#F0DCC3]"
+              className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80"
             >
-              <div>
-                <p className="font-bold text-sm text-[#3A2218]">{pool.name}</p>
-                <p className="text-xs text-[#7A5948]">ID: {pool.id}</p>
+              <div className="flex items-center gap-3">
+                <ProductAvatar product={{ name: pool.name, category: 'Beijus' }} size="sm" />
+                <div>
+                  <p className="font-semibold text-sm text-slate-900">{pool.name}</p>
+                  <p className="text-[11px] font-mono text-slate-400">{pool.id}</p>
+                </div>
               </div>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => adjustPool(pool, -1)}
-                  className="w-8 h-8 rounded-lg bg-white border border-[#E5D3BE] flex items-center justify-center text-[#9B2B1B] cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -495,19 +509,19 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   min={0}
                   value={pool.stock_qty}
                   onChange={(e) => setPoolExact(pool, e.target.value)}
-                  className="w-16 text-center font-extrabold text-base py-1 rounded-lg border border-[#DFCBB4] bg-white"
+                  className="w-16 text-center font-bold text-sm py-1.5 rounded-lg border border-slate-200 bg-white text-slate-900"
                 />
                 <button
                   type="button"
                   onClick={() => adjustPool(pool, 1)}
-                  className="w-8 h-8 rounded-lg bg-[#9B2B1B] text-white flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => adjustPool(pool, 5)}
-                  className="px-2.5 h-8 rounded-lg bg-[#3A2218] text-white text-xs font-bold cursor-pointer"
+                  className="px-2.5 h-8 rounded-lg bg-slate-200/80 hover:bg-slate-300/80 text-slate-800 text-xs font-bold cursor-pointer"
                 >
                   +5
                 </button>
@@ -517,18 +531,21 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
         </div>
       </section>
 
-      {/* Sabores de Suco do Dia (sincroniza 200ml, 300ml e 500ml em 1 clique) */}
+      {/* Sabores de Suco do Dia */}
       <JuiceFlavorsPanel products={products} onRefresh={onRefresh} />
 
       {/* Cabeçalho Produtos + Filtros Rápidos + Alterar em Lote */}
-      <div className="bg-white rounded-2xl border border-[#EBDCCB] p-4 shadow-xs space-y-3">
+      <div className="glass-card rounded-2xl p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-lg font-bold text-[#3A2218]">
-              Produtos & Controle de Estoque ({filteredProducts.length} de {products.length} itens)
+            <h3 className="font-bold text-base text-slate-900">
+              Produtos & Controle de Estoque{' '}
+              <span className="text-slate-400 font-medium text-sm tabular-nums">
+                ({filteredProducts.length} de {products.length})
+              </span>
             </h3>
-            <p className="text-xs text-[#7A5948]">
-              Alterne em 1 clique entre <strong>Estoque Controlado</strong> (desconta por venda) e <strong>Sem Controle</strong> (venda livre), ou use <strong>Alterar em Lote</strong>.
+            <p className="text-xs text-slate-500">
+              Alterne em 1 clique entre <strong>Estoque Controlado</strong> e <strong>Sem Controle</strong>, ou use <strong>Alterar em Lote</strong>.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -540,13 +557,13 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   return !v;
                 });
               }}
-              className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border cursor-pointer transition ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border cursor-pointer transition ${
                 bulkMode
-                  ? 'bg-[#3A2218] text-[#F4B942] border-[#3A2218]'
-                  : 'bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#3A2218] border-[#DFCBB4]'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
               }`}
             >
-              <CheckSquare className="w-4 h-4" />
+              <CheckSquare className="w-3.5 h-3.5" />
               <span>{bulkMode ? 'Sair do Lote' : 'Alterar em Lote'}</span>
             </button>
             <button
@@ -555,7 +572,6 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                 setEditing({
                   ...EMPTY_FORM,
                   category: 'Doces',
-                  emoji: '🍬',
                   prep_station: 'balcao',
                   balcao_only: true,
                   normal_price: '2.50',
@@ -565,9 +581,10 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   stock_pool_id: pools[0]?.id || '',
                 })
               }
-              className="px-3.5 py-2.5 rounded-xl bg-[#FBF3E7] hover:bg-[#EFE2D2] text-[#3A2218] border border-[#DFCBB4] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
-              <span>🍬 + Item Só Balcão</span>
+              <Store className="w-3.5 h-3.5 text-slate-500" />
+              <span>+ Item Só Balcão</span>
             </button>
             <button
               type="button"
@@ -577,7 +594,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   stock_pool_id: pools[0]?.id || '',
                 })
               }
-              className="px-4 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer transition"
             >
               <Plus className="w-4 h-4" />
               <span>Novo Produto</span>
@@ -587,32 +604,25 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
         {/* Filtros de Situação de Estoque */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'all', label: `Todos (${stats.total})` },
-            { id: 'low', label: `⚠️ Zerado/Baixo (${stats.low})`, warn: stats.low > 0 },
-            { id: 'noprice', label: `💲 Sem Preço (${stats.noprice})`, highlight: stats.noprice > 0 },
-            { id: 'controlled', label: `📦 Controlado (${stats.controlled})` },
-            { id: 'uncontrolled', label: `♾️ Sem Controle (${stats.uncontrolled})` },
-            { id: 'balcao', label: `🏪 Só Balcão (${stats.balcao})` },
-            { id: 'paused', label: `⏸️ Pausados (${stats.paused})` },
-          ].map((f) => {
-            const active = statusFilter === f.id;
+          {filterChips.map(({ id, label, Icon, warn, highlight }) => {
+            const active = statusFilter === id;
             return (
               <button
-                key={f.id}
+                key={id}
                 type="button"
-                onClick={() => setStatusFilter(f.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition border ${
+                onClick={() => setStatusFilter(id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition border tabular-nums ${
                   active
-                    ? 'bg-[#9B2B1B] text-white border-[#9B2B1B] shadow-xs'
-                    : f.highlight
-                    ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                    : f.warn
-                    ? 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
-                    : 'bg-[#FFFBF5] text-[#5C3D2E] border-[#E5D3BE] hover:bg-[#FBF3E7]'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : highlight
+                    ? 'bg-amber-50/90 text-amber-800 border-amber-200 hover:bg-amber-100/80'
+                    : warn
+                    ? 'bg-red-50/90 text-red-700 border-red-200 hover:bg-red-100/80'
+                    : 'bg-white/80 text-slate-600 border-slate-200/90 hover:bg-slate-50'
                 }`}
               >
-                {f.label}
+                {Icon && <Icon className="w-3.5 h-3.5" />}
+                <span>{label}</span>
               </button>
             );
           })}
@@ -621,34 +631,34 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
         {/* Barra de pesquisa + Categorias */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-[#9C8272] absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Pesquisar por código rápido (ex: 11z, pc, tt), nome ou categoria..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl border border-[#DFCBB4] bg-[#FFFBF5] text-xs font-semibold focus:outline-none focus:border-[#9B2B1B]"
+              className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white/90 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-2 text-[#9C8272] hover:text-[#3A2218] cursor-pointer"
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
             {allCategories.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setCatFilter(c)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
                   catFilter === c
-                    ? 'bg-[#3A2218] text-white'
-                    : 'bg-[#FBF3E7] text-[#5C3D2E] hover:bg-[#EFE2D2]'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200/70'
                 }`}
               >
                 {c}
@@ -659,21 +669,25 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
         {/* Barra de Alteração em Lote */}
         {(bulkMode || selectedIds.length > 0) && (
-          <div className="p-3 rounded-xl bg-[#2A1710] text-white flex flex-wrap items-center justify-between gap-2.5">
+          <div className="p-3 rounded-xl glass-dark-card text-white flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={toggleSelectAllVisible}
-                className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 {allVisibleSelected ? (
-                  <CheckSquare className="w-4 h-4 text-[#F4B942]" />
+                  <CheckSquare className="w-4 h-4 text-amber-400" />
                 ) : (
                   <Square className="w-4 h-4" />
                 )}
-                <span>{allVisibleSelected ? 'Desmarcar visíveis' : `Selecionar visíveis (${filteredProducts.length})`}</span>
+                <span>
+                  {allVisibleSelected
+                    ? 'Desmarcar visíveis'
+                    : `Selecionar visíveis (${filteredProducts.length})`}
+                </span>
               </button>
-              <span className="text-xs font-extrabold text-[#F4B942]">
+              <span className="text-xs font-bold text-amber-300 tabular-nums">
                 {selectedIds.length} selecionado(s)
               </span>
             </div>
@@ -684,49 +698,55 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => runBulkPatch({ stock_mode: 'individual' }, true)}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  📦 Controlar Estoque
+                  <Package className="w-3.5 h-3.5" />
+                  <span>Controlar</span>
                 </button>
                 <button
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => runBulkPatch({ stock_mode: 'manual' }, true)}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  ♾️ Sem Controle
+                  <InfinityIcon className="w-3.5 h-3.5" />
+                  <span>Sem Controle</span>
                 </button>
                 <button
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => runBulkPatch({ is_active: true, is_available: true })}
-                  className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  👁️ Ativar
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Ativar</span>
                 </button>
                 <button
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => runBulkPatch({ is_active: false })}
-                  className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  ⏸️ Pausar
+                  <PauseCircle className="w-3.5 h-3.5" />
+                  <span>Pausar</span>
                 </button>
                 <button
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => runBulkBalcao(true)}
-                  className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  🏪 Só Balcão
+                  <Store className="w-3.5 h-3.5" />
+                  <span>Só Balcão</span>
                 </button>
                 <button
                   type="button"
                   disabled={bulkBusy}
                   onClick={() => runBulkBalcao(false)}
-                  className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
-                  🌐 Online+PDV
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Online+PDV</span>
                 </button>
                 <div className="flex items-center gap-1 bg-white/10 rounded-lg px-2 py-1">
                   <input
@@ -735,13 +755,13 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                     value={bulkQtyInput}
                     onChange={(e) => setBulkQtyInput(e.target.value)}
                     placeholder="Qtd"
-                    className="w-14 px-1.5 py-0.5 rounded bg-white text-[#2A1710] text-xs font-extrabold text-center"
+                    className="w-14 px-1.5 py-0.5 rounded bg-white text-slate-900 text-xs font-bold text-center"
                   />
                   <button
                     type="button"
                     disabled={bulkBusy || bulkQtyInput === ''}
                     onClick={runBulkSetQty}
-                    className="px-2 py-0.5 rounded bg-[#F4B942] text-[#2A1710] text-[11px] font-extrabold cursor-pointer disabled:opacity-40"
+                    className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[11px] font-bold cursor-pointer disabled:opacity-40"
                   >
                     Aplicar Qtd
                   </button>
@@ -754,22 +774,23 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
       {/* Lista por Categoria */}
       {grouped.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#EBDCCB] p-8 text-center text-sm text-[#7A5948]">
+        <div className="glass-card rounded-2xl p-8 text-center text-sm text-slate-500">
           Nenhum produto encontrado com esses filtros.
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {grouped.map(({ category, items }) => (
             <div
               key={category}
-              className="bg-white rounded-2xl border border-[#EBDCCB] overflow-hidden shadow-xs"
+              className="glass-card rounded-2xl overflow-hidden"
             >
-              <div className="px-4 py-2.5 bg-[#FBF3E7] border-b border-[#EBDCCB] flex items-center justify-between">
-                <span className="font-display font-bold text-sm text-[#3A2218]">
-                  {category} ({items.length})
+              <div className="px-4 py-2.5 bg-slate-50/90 border-b border-slate-200/75 flex items-center justify-between">
+                <span className="font-semibold text-xs uppercase tracking-wider text-slate-600">
+                  {category}{' '}
+                  <span className="text-slate-400 font-mono">({items.length})</span>
                 </span>
               </div>
-              <div className="divide-y divide-[#F3E9DC]">
+              <div className="divide-y divide-slate-100">
                 {items.map((prod) => {
                   const meta = parseProductMeta(prod);
                   const code = getProductCode(prod, codesMap);
@@ -784,51 +805,53 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   return (
                     <div
                       key={prod.id}
-                      className={`p-3.5 transition ${
+                      className={`px-4 py-3 transition hover:bg-slate-50/60 ${
                         isSelected
-                          ? 'bg-amber-50/70'
+                          ? 'bg-sky-50/60'
                           : !prod.is_active
-                          ? 'bg-stone-50/80'
+                          ? 'bg-slate-50/70'
                           : ''
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-[230px] flex-1">
+                        <div className="flex items-center gap-3 min-w-[240px] flex-1">
                           {bulkMode && (
                             <button
                               type="button"
                               onClick={() => toggleSelect(prod.id)}
-                              className="p-1 text-[#9B2B1B] cursor-pointer"
+                              className="p-1 text-slate-900 cursor-pointer"
                             >
                               {isSelected ? (
                                 <CheckSquare className="w-5 h-5" />
                               ) : (
-                                <Square className="w-5 h-5 text-[#B49A86]" />
+                                <Square className="w-5 h-5 text-slate-300" />
                               )}
                             </button>
                           )}
-                          <span className={`text-2xl ${!prod.is_active ? 'opacity-60' : ''}`}>
-                            {prod.emoji}
-                          </span>
+                          <ProductAvatar
+                            product={prod}
+                            size="md"
+                            className={!prod.is_active ? 'opacity-50 grayscale' : ''}
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {code && (
-                                <span className="font-mono text-[11px] font-extrabold bg-[#3A2218] text-[#F4B942] px-2 py-0.5 rounded-md">
+                                <span className="font-mono text-[11px] font-bold bg-slate-900 text-slate-100 px-2 py-0.5 rounded-md">
                                   {code}
                                 </span>
                               )}
                               <span
-                                className={`font-bold text-sm ${
-                                  !prod.is_active ? 'text-[#7A5948]' : 'text-[#3A2218]'
+                                className={`font-semibold text-sm ${
+                                  !prod.is_active ? 'text-slate-400' : 'text-slate-900'
                                 }`}
                               >
                                 {prod.name}
                               </span>
                               <span
-                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
                                   prod.prep_station === 'cozinha'
-                                    ? 'bg-orange-100 text-orange-800'
-                                    : 'bg-sky-100 text-sky-800'
+                                    ? 'bg-orange-50 text-orange-700 border-orange-200/80'
+                                    : 'bg-sky-50 text-sky-700 border-sky-200/80'
                                 }`}
                               >
                                 {prod.prep_station === 'cozinha' ? (
@@ -842,17 +865,17 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                                 )}
                               </span>
                               {!prod.is_active && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
                                   <PauseCircle className="w-3 h-3" /> Pausado
                                 </span>
                               )}
                               {isZeroStock && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full">
                                   <AlertTriangle className="w-3 h-3" /> Zerado
                                 </span>
                               )}
                               {isLowStock && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
                                   Baixo (mín {meta.minStock})
                                 </span>
                               )}
@@ -862,15 +885,20 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                                 <button
                                   type="button"
                                   onClick={() => openInlinePrice(prod)}
-                                  className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2 py-0.5 rounded-md cursor-pointer"
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md cursor-pointer"
                                 >
                                   <Tag className="w-3 h-3" /> Definir preço e ativar
                                 </button>
                               ) : (
-                                <p className="text-xs text-[#7A5948]">
+                                <p className="text-xs text-slate-500 tabular-nums">
                                   Até 20h:{' '}
-                                  <strong className="text-[#9B2B1B]">{formatBRL(prod.promo_price)}</strong> •
-                                  Normal: <strong>{formatBRL(prod.normal_price)}</strong>
+                                  <strong className="text-slate-900 font-semibold">
+                                    {formatBRL(prod.promo_price)}
+                                  </strong>{' '}
+                                  • Normal:{' '}
+                                  <strong className="text-slate-700 font-semibold">
+                                    {formatBRL(prod.normal_price)}
+                                  </strong>
                                   {prod.flavors?.length > 0 &&
                                     ` • Sabores: ${parseProductFlavors(prod)
                                       .map((f) => (f.available ? f.name : `${f.name} (verificar)`))
@@ -882,25 +910,25 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                         </div>
 
                         {/* Controles de Estoque + Situação */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {/* Alternar Estoque Controlado ↔ Sem Controle */}
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {prod.stock_mode === 'shared' ? (
-                            <span className="text-[11px] font-bold text-[#7A5948] bg-[#FFF4E4] border border-[#F0DCC3] px-2.5 py-1.5 rounded-lg">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-lg tabular-nums">
+                              <Layers className="w-3 h-3 text-slate-500" />
                               Compartilhado ({pools.find((pl) => pl.id === prod.stock_pool_id)?.stock_qty ?? 0} un.)
                             </span>
                           ) : (
                             <button
                               type="button"
                               onClick={() => toggleStockControl(prod)}
-                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer border transition ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer border transition ${
                                 isControlled
-                                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                                  : 'bg-stone-100 text-stone-700 border-stone-300 hover:bg-stone-200'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/80'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/70'
                               }`}
                               title={
                                 isControlled
-                                  ? 'Estoque controlado ativo (desconta a cada venda). Clique para deixar Sem Controle.'
-                                  : 'Sem controle de estoque (venda livre). Clique para ativar Estoque Controlado.'
+                                  ? 'Estoque controlado ativo. Clique para deixar Sem Controle.'
+                                  : 'Sem controle de estoque. Clique para ativar Estoque Controlado.'
                               }
                             >
                               {isControlled ? (
@@ -917,13 +945,12 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                             </button>
                           )}
 
-                          {/* Quantidade quando Estoque Controlado */}
                           {isControlled && (
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => adjustProductStock(prod, -1)}
-                                className="w-7 h-7 rounded-lg bg-[#FBF3E7] border border-[#E5D3BE] flex items-center justify-center text-[#9B2B1B] cursor-pointer"
+                                className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600 cursor-pointer"
                               >
                                 <Minus className="w-3.5 h-3.5" />
                               </button>
@@ -932,54 +959,62 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                                 min={0}
                                 value={prod.stock_qty}
                                 onChange={(e) => setProductStockExact(prod, e.target.value)}
-                                className={`w-14 text-center font-extrabold text-sm py-1 rounded-lg border bg-white ${
+                                className={`w-14 text-center font-bold text-xs py-1.5 rounded-lg border bg-white ${
                                   isZeroStock
-                                    ? 'border-red-400 text-red-700'
+                                    ? 'border-red-300 text-red-700'
                                     : isLowStock
-                                    ? 'border-amber-400 text-amber-800'
-                                    : 'border-[#DFCBB4] text-[#3A2218]'
+                                    ? 'border-amber-300 text-amber-800'
+                                    : 'border-slate-200 text-slate-900'
                                 }`}
                               />
                               <button
                                 type="button"
                                 onClick={() => adjustProductStock(prod, 1)}
-                                className="w-7 h-7 rounded-lg bg-[#9B2B1B] text-white flex items-center justify-center cursor-pointer"
+                                className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center cursor-pointer"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => adjustProductStock(prod, 5)}
-                                className="px-2 h-7 rounded-lg bg-[#3A2218] text-white text-[11px] font-bold cursor-pointer"
+                                className="px-2 h-7 rounded-lg bg-slate-200/80 hover:bg-slate-300/80 text-slate-800 text-[11px] font-bold cursor-pointer"
                               >
                                 +5
                               </button>
                             </div>
                           )}
 
-                          {/* Disponível / Esgotado */}
                           <button
                             type="button"
                             onClick={() => toggleField(prod, 'is_available')}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer border transition ${
                               prod.is_available
-                                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                                : 'bg-red-100 text-red-700 hover:bg-red-200'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
                             }`}
                           >
-                            {prod.is_available ? '🟢 Disponível' : '🔴 Esgotado'}
+                            {prod.is_available ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Disponível</span>
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>Esgotado</span>
+                              </>
+                            )}
                           </button>
 
-                          {/* Online+PDV vs Só Balcão */}
                           <button
                             type="button"
                             onClick={() => toggleBalcaoOnly(prod)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer border transition ${
                               meta.balcaoOnly
-                                ? 'bg-purple-100 text-purple-900 border border-purple-300'
-                                : 'bg-sky-50 text-sky-900 border border-sky-200'
+                                ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                : 'bg-sky-50 text-sky-800 border-sky-200'
                             }`}
-                            title="Alternar entre aparecer no cardápio online ou vender somente no balcão (PDV)"
+                            title="Alternar entre Online+PDV ou Só Balcão"
                           >
                             {meta.balcaoOnly ? (
                               <>
@@ -994,16 +1029,14 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                             )}
                           </button>
 
-                          {/* Ativo / Pausado */}
                           <button
                             type="button"
                             onClick={() => toggleField(prod, 'is_active')}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer border transition ${
                               prod.is_active
-                                ? 'bg-[#FBF3E7] text-[#5C3D2E] hover:bg-[#EFE2D2]'
-                                : 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                                ? 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
                             }`}
-                            title="Ativar ou pausar item"
                           >
                             {prod.is_active ? (
                               <>
@@ -1021,7 +1054,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                           <button
                             type="button"
                             onClick={() => openDuplicateModal(prod)}
-                            className="p-2 rounded-lg hover:bg-[#FBF3E7] text-[#5C3D2E] cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 cursor-pointer"
                             title="Duplicar produto"
                           >
                             <Copy className="w-4 h-4" />
@@ -1029,7 +1062,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                           <button
                             type="button"
                             onClick={() => openEditModal(prod)}
-                            className="p-2 rounded-lg hover:bg-[#FBF3E7] text-[#5C3D2E] cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 cursor-pointer"
                             title="Editar produto"
                           >
                             <Pencil className="w-4 h-4" />
@@ -1037,7 +1070,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                           <button
                             type="button"
                             onClick={() => handleDelete(prod)}
-                            className="p-2 rounded-lg hover:bg-red-50 text-red-600 cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer"
                             title="Excluir produto"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1045,11 +1078,10 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                         </div>
                       </div>
 
-                      {/* Edição rápida inline de Preço + Estoque */}
                       {isInlineEditing && (
-                        <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-end gap-2.5">
+                        <div className="mt-3 p-3 rounded-xl bg-amber-50/90 border border-amber-200 flex flex-wrap items-end gap-2.5">
                           <div>
-                            <label className="block text-[10px] font-extrabold text-amber-950 mb-1">
+                            <label className="block text-[10px] font-bold text-amber-900 mb-1">
                               Preço Normal (R$)
                             </label>
                             <input
@@ -1063,11 +1095,11 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                                 if (!inlinePromo) setInlinePromo(e.target.value);
                               }}
                               placeholder="Ex: 3.00"
-                              className="w-24 px-2.5 py-1.5 rounded-lg border border-amber-400 bg-white text-xs font-extrabold"
+                              className="w-24 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold"
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-extrabold text-amber-950 mb-1">
+                            <label className="block text-[10px] font-bold text-amber-900 mb-1">
                               Preço até 20h (R$)
                             </label>
                             <input
@@ -1077,12 +1109,12 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                               value={inlinePromo}
                               onChange={(e) => setInlinePromo(e.target.value)}
                               placeholder="Igual ao normal"
-                              className="w-24 px-2.5 py-1.5 rounded-lg border border-amber-400 bg-white text-xs font-extrabold"
+                              className="w-24 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold"
                             />
                           </div>
                           {isControlled && (
                             <div>
-                              <label className="block text-[10px] font-extrabold text-amber-950 mb-1">
+                              <label className="block text-[10px] font-bold text-amber-900 mb-1">
                                 Estoque inicial
                               </label>
                               <input
@@ -1090,14 +1122,14 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                                 min="0"
                                 value={inlineQty}
                                 onChange={(e) => setInlineQty(e.target.value)}
-                                className="w-20 px-2.5 py-1.5 rounded-lg border border-amber-400 bg-white text-xs font-extrabold"
+                                className="w-20 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold"
                               />
                             </div>
                           )}
                           <button
                             type="button"
                             onClick={() => saveInlinePrice(prod, true)}
-                            className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold cursor-pointer flex items-center gap-1"
+                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer flex items-center gap-1"
                           >
                             <Check className="w-3.5 h-3.5" />
                             Salvar e Ativar
@@ -1105,7 +1137,7 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                           <button
                             type="button"
                             onClick={() => setInlinePriceId(null)}
-                            className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
                           >
                             Cancelar
                           </button>
@@ -1122,29 +1154,34 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
       {/* Modal Criar / Editar Produto */}
       {editing && (
-        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 overflow-hidden overscroll-none">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto overscroll-contain shadow-2xl border border-[#EBDCCB]">
-            <div className="px-5 py-4 bg-[#FBF3E7] border-b border-[#EBDCCB] flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#3A2218]">
-                {editing.id
-                  ? 'Editar Produto'
-                  : editing.isDuplicate
-                  ? 'Duplicar Produto'
-                  : 'Cadastrar Novo Produto'}
-              </h3>
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-3 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto overscroll-contain shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <ProductAvatar product={editing} size="sm" />
+                <h3 className="font-bold text-base text-slate-900">
+                  {editing.id
+                    ? 'Editar Produto'
+                    : editing.isDuplicate
+                    ? 'Duplicar Produto'
+                    : 'Cadastrar Novo Produto'}
+                </h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="p-1.5 rounded-full hover:bg-white cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-slate-200/70 text-slate-500 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveProduct} className="p-5 space-y-4">
-              <div className="grid grid-cols-6 gap-3">
+              <div className="grid grid-cols-5 gap-3">
                 <div className="col-span-3">
-                  <label className="block text-xs font-bold mb-1">Nome do produto *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nome do produto *
+                  </label>
                   <input
                     type="text"
                     required
@@ -1155,50 +1192,45 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                     value={editing.name}
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                     placeholder="Ex: Pastel de Carne"
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-slate-400"
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs font-bold mb-1">Código rápido (PDV)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Código rápido (PDV)
+                  </label>
                   <input
                     type="text"
                     value={editing.custom_code || ''}
                     onChange={(e) => setEditing({ ...editing, custom_code: e.target.value })}
                     placeholder="Ex: 3, 11z, pc"
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm font-mono font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Emoji</label>
-                  <input
-                    type="text"
-                    value={editing.emoji}
-                    onChange={(e) => setEditing({ ...editing, emoji: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm text-center"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono font-bold focus:outline-none focus:border-slate-400"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1">Descrição curta</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Descrição curta
+                </label>
                 <input
                   type="text"
                   value={editing.description}
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })}
                   placeholder="Ex: Frito na hora, bem recheado"
-                  className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-slate-400"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold mb-1">Categoria</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Categoria</label>
                   <input
                     type="text"
                     list="categories-datalist"
                     value={editing.category}
                     onChange={(e) => setEditing({ ...editing, category: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                   />
                   <datalist id="categories-datalist">
                     <option value="Pastéis" />
@@ -1211,11 +1243,13 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                   </datalist>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold mb-1">Onde é preparado?</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Estação de preparo
+                  </label>
                   <select
                     value={editing.prep_station}
                     onChange={(e) => setEditing({ ...editing, prep_station: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
                   >
                     <option value="cozinha">Cozinha (fritar/preparar)</option>
                     <option value="balcao">Balcão (bebidas/prontos)</option>
@@ -1225,7 +1259,9 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold mb-1">Preço até 20h (R$)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Preço até 20h (R$)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
@@ -1233,11 +1269,13 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                     required
                     value={editing.promo_price}
                     onChange={(e) => setEditing({ ...editing, promo_price: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold mb-1">Preço normal (R$)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Preço normal (R$)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
@@ -1245,18 +1283,20 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                     required
                     value={editing.normal_price}
                     onChange={(e) => setEditing({ ...editing, normal_price: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div className={editing.stock_mode === 'manual' ? 'col-span-3' : 'col-span-3 sm:col-span-1'}>
-                  <label className="block text-xs font-bold mb-1">Situação de Estoque</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Situação de Estoque
+                  </label>
                   <select
                     value={editing.stock_mode}
                     onChange={(e) => setEditing({ ...editing, stock_mode: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
                   >
                     <option value="individual">Controlado (desconta)</option>
                     <option value="manual">Sem controle (livre)</option>
@@ -1267,23 +1307,27 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                 {editing.stock_mode === 'individual' && (
                   <>
                     <div>
-                      <label className="block text-xs font-bold mb-1">Estoque atual</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Estoque atual
+                      </label>
                       <input
                         type="number"
                         min={0}
                         value={editing.stock_qty}
                         onChange={(e) => setEditing({ ...editing, stock_qty: Number(e.target.value) })}
-                        className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold mb-1">Estoque mín. (alerta)</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Estoque mín.
+                      </label>
                       <input
                         type="number"
                         min={0}
                         value={editing.min_stock ?? 3}
                         onChange={(e) => setEditing({ ...editing, min_stock: Number(e.target.value) })}
-                        className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                       />
                     </div>
                   </>
@@ -1291,11 +1335,13 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
 
                 {editing.stock_mode === 'shared' && (
                   <div className="col-span-2">
-                    <label className="block text-xs font-bold mb-1">Estoque compartilhado</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Estoque compartilhado
+                    </label>
                     <select
                       value={editing.stock_pool_id}
                       onChange={(e) => setEditing({ ...editing, stock_pool_id: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm bg-white"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
                     >
                       {pools.map((pl) => (
                         <option key={pl.id} value={pl.id}>
@@ -1308,30 +1354,30 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Sabores opcionais (separados por vírgula)
                 </label>
                 <input
                   type="text"
                   value={editing.flavorsText}
                   onChange={(e) => setEditing({ ...editing, flavorsText: e.target.value })}
-                  placeholder="Deixe vazio ou ex: Acerola, Goiaba, Maracujá"
-                  className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm"
+                  placeholder="Deixe vazio ou ex: Manga, Goiaba, Umbu"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
 
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-purple-50 border border-purple-200 cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={Boolean(editing.balcao_only)}
                   onChange={(e) => setEditing({ ...editing, balcao_only: e.target.checked })}
-                  className="mt-0.5 w-4 h-4 accent-purple-700"
+                  className="mt-0.5 w-4 h-4 accent-slate-900"
                 />
                 <div className="text-xs">
-                  <div className="font-extrabold text-purple-950">
+                  <div className="font-semibold text-slate-900">
                     Vender somente no Balcão / PDV (ocultar do cardápio online)
                   </div>
-                  <div className="text-purple-800/80">
+                  <div className="text-slate-500">
                     Ideal para controlar estoque de bala, Trident, Baton, Halls e itens avulsos só no caixa.
                   </div>
                 </div>
@@ -1341,14 +1387,14 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                 <button
                   type="button"
                   onClick={() => setEditing(null)}
-                  className="px-4 py-2.5 rounded-xl bg-[#FBF3E7] text-[#5C3D2E] font-bold text-xs cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white font-extrabold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Check className="w-4 h-4" />
                   <span>{saving ? 'Salvando...' : 'Salvar Produto'}</span>
