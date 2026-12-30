@@ -32,11 +32,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
+  archiveClosedRegister,
   cancelOrderAtomic,
   confirmOrderPayment,
   fetchStoreBundle,
   fetchTodayOrders,
   getCaixaLocalPrefs,
+  getClosedRegistersHistory,
   getHeldOrders,
   getNotifiedOrdersMap,
   getTodayCashSession,
@@ -145,6 +147,7 @@ export default function CaixaPage() {
   const [posInitialView, setPosInitialView] = useState('consumer');
   const [heldCount, setHeldCount] = useState(() => getHeldOrders().length);
   const [cashSession, setCashSession] = useState(() => getTodayCashSession());
+  const [closedRegisters, setClosedRegisters] = useState(() => getClosedRegistersHistory());
   const [cashModalOpen, setCashModalOpen] = useState(false);
   const [printJob, setPrintJob] = useState(null); // { order, isReprint }
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -538,11 +541,19 @@ export default function CaixaPage() {
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [colPreparing]);
 
+  // Pedidos pertencentes ao turno/caixa ATUAL (quando fechado fica zerado; ao reabrir conta só após o último fechamento)
+  const activeSessionOrders = useMemo(() => {
+    if (!cashSession?.isOpen) return [];
+    if (!cashSession.lastClosedAt) return orders;
+    const cutoff = new Date(cashSession.lastClosedAt).getTime();
+    return orders.filter((o) => new Date(o.created_at).getTime() > cutoff);
+  }, [orders, cashSession?.isOpen, cashSession?.lastClosedAt]);
+
   const confirmedRevenue = useMemo(() => {
-    return orders
+    return activeSessionOrders
       .filter((o) => ['preparing', 'ready', 'delivered'].includes(o.status))
       .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-  }, [orders]);
+  }, [activeSessionOrders]);
 
   async function handleTogglePause() {
     if (!settings) return;
@@ -595,10 +606,20 @@ export default function CaixaPage() {
     setCashSession(updated);
   }
 
-  async function handleCloseRegister() {
+  async function handleCloseRegister(snapshot = null) {
+    if (snapshot && (snapshot.confirmedCount > 0 || snapshot.openingCash > 0 || (snapshot.movements?.length || 0) > 0)) {
+      const nextHist = archiveClosedRegister(snapshot);
+      setClosedRegisters(nextHist);
+    }
+    const nowIso = new Date().toISOString();
     const updated = saveTodayCashSession({
       isOpen: false,
-      closedAt: new Date().toISOString(),
+      openingCash: 0,
+      openingNote: '',
+      movements: [],
+      openedAt: null,
+      closedAt: nowIso,
+      lastClosedAt: nowIso,
     });
     setCashSession(updated);
     if (settings?.is_open) {
@@ -769,7 +790,7 @@ export default function CaixaPage() {
                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                     : 'bg-[#D9303E] hover:bg-[#B82430] text-white animate-pulse'
                 }`}
-                title="Abrir ou Fechar Caixa do dia (estilo Consumer)"
+                title="Abrir ou Fechar Caixa do dia"
               >
                 <Wallet className="w-4 h-4" />
                 <span>
@@ -1418,10 +1439,13 @@ export default function CaixaPage() {
 
           {activeTab === 'fechamento' && !focusMode && (
             <CashClosingTab
-              orders={orders}
+              orders={activeSessionOrders}
               settings={settings}
               cashSession={cashSession}
+              closedRegisters={closedRegisters}
               onCashSessionChange={setCashSession}
+              onOpenCashModal={() => setCashModalOpen(true)}
+              onCloseRegister={handleCloseRegister}
               caixaPrefs={caixaPrefs}
               onCaixaPrefsChange={handleUpdateCaixaPrefs}
               onRefresh={loadAll}
@@ -1462,13 +1486,13 @@ export default function CaixaPage() {
         </footer>
       </div>
 
-      {/* Modal Abrir / Fechar Caixa (estilo Consumer) */}
+      {/* Modal Abrir / Fechar Caixa */}
       <CashRegisterModal
         open={cashModalOpen}
         onClose={() => setCashModalOpen(false)}
         session={cashSession}
         onSessionChange={setCashSession}
-        orders={orders}
+        orders={activeSessionOrders}
         settings={settings}
         onOpenRegister={handleOpenRegister}
         onUpdateRegister={handleUpdateRegister}

@@ -12,6 +12,9 @@ import {
   ArrowLeftRight,
   Mic,
   MessageCircle,
+  Play,
+  Square,
+  History,
 } from 'lucide-react';
 import {
   resetDailyCounter,
@@ -37,7 +40,10 @@ export default function CashClosingTab({
   orders,
   settings,
   cashSession,
+  closedRegisters = [],
   onCashSessionChange,
+  onOpenCashModal,
+  onCloseRegister,
   caixaPrefs,
   onCaixaPrefsChange,
   onRefresh,
@@ -192,35 +198,34 @@ export default function CashClosingTab({
     }
   }
 
-  function copyWhatsAppReport() {
+  function copyWhatsAppReport(reportData = stats) {
     const { dateStr } = getBahiaParts();
     const lines = [
       `🏡 *FECHAMENTO DE CAIXA — ${settings?.store_name || 'CASINHA DE VÓ'}*`,
       `📅 Data: ${dateStr.split('-').reverse().join('/')}`,
       `━━━━━━━━━━━━━━━`,
-      `✅ Pedidos confirmados: *${stats.confirmedCount}* (📱 ${stats.onlineCount} online | 🏪 ${stats.balcaoCount} balcão)`,
-      `❌ Cancelados: ${stats.cancelledCount} | ⏳ Expirados: ${stats.expiredCount}`,
+      `✅ Pedidos confirmados: *${reportData.confirmedCount}* (📱 ${reportData.onlineCount} online | 🏪 ${reportData.balcaoCount} balcão)`,
       `━━━━━━━━━━━━━━━`,
       `*RESUMO POR PAGAMENTO*`,
-      `💵 Dinheiro (${stats.countsByPayment.dinheiro}x): *${formatBRL(stats.byPayment.dinheiro)}*`,
-      `💠 Pix (${stats.countsByPayment.pix}x): *${formatBRL(stats.byPayment.pix)}* (Online: ${formatBRL(stats.pixOnline)} | Balcão: ${formatBRL(stats.pixBalcao)})`,
-      `💳 Débito (${stats.countsByPayment.debito}x): *${formatBRL(stats.byPayment.debito)}*`,
-      `💳 Crédito (${stats.countsByPayment.credito}x): *${formatBRL(stats.byPayment.credito)}*`,
+      `💵 Dinheiro (${reportData.countsByPayment.dinheiro}x): *${formatBRL(reportData.byPayment.dinheiro)}*`,
+      `💠 Pix (${reportData.countsByPayment.pix}x): *${formatBRL(reportData.byPayment.pix)}* (Online: ${formatBRL(reportData.pixOnline)} | Balcão: ${formatBRL(reportData.pixBalcao)})`,
+      `💳 Débito (${reportData.countsByPayment.debito}x): *${formatBRL(reportData.byPayment.debito)}*`,
+      `💳 Crédito (${reportData.countsByPayment.credito}x): *${formatBRL(reportData.byPayment.credito)}*`,
       `━━━━━━━━━━━━━━━`,
-      `💰 *TOTAL VENDIDO: ${formatBRL(stats.totalRevenue)}*`,
-      `🧾 Ticket médio: ${formatBRL(stats.avgTicket)}`,
+      `💰 *TOTAL VENDIDO: ${formatBRL(reportData.totalRevenue)}*`,
+      `🧾 Ticket médio: ${formatBRL(reportData.avgTicket)}`,
       `━━━━━━━━━━━━━━━`,
       `🗄️ *GAVETA (DINHEIRO)*`,
-      `Fundo inicial: ${formatBRL(stats.openingCash)}`,
-      stats.extraInAll > 0 ? `(+) Acréscimos / Entradas: ${formatBRL(stats.extraInAll)}` : null,
-      stats.extraOutAll > 0 ? `(-) Sangrias / Saídas: ${formatBRL(stats.extraOutAll)}` : null,
-      `Esperado na gaveta: *${formatBRL(stats.expectedDrawer)}*`,
-      stats.countedCash !== null
-        ? `Contado na gaveta: ${formatBRL(stats.countedCash)} (Diferença: ${stats.drawerDiff > 0 ? '+' : ''}${formatBRL(stats.drawerDiff)})`
+      `Fundo inicial: ${formatBRL(reportData.openingCash)}`,
+      reportData.extraInAll > 0 ? `(+) Acréscimos / Entradas: ${formatBRL(reportData.extraInAll)}` : null,
+      reportData.extraOutAll > 0 ? `(-) Sangrias / Saídas: ${formatBRL(reportData.extraOutAll)}` : null,
+      `Esperado na gaveta: *${formatBRL(reportData.expectedDrawer)}*`,
+      reportData.countedCash !== null && reportData.countedCash !== undefined
+        ? `Contado na gaveta: ${formatBRL(reportData.countedCash)} (Diferença: ${reportData.drawerDiff > 0 ? '+' : ''}${formatBRL(reportData.drawerDiff)})`
         : null,
       ``,
       `*ITENS VENDIDOS:*`,
-      ...stats.topProducts.map((p) => `• ${p.qty}x ${p.name} (${formatBRL(p.revenue)})`),
+      ...(reportData.topProducts || []).map((p) => `• ${p.qty}x ${p.name} (${formatBRL(p.revenue)})`),
     ].filter((l) => l !== null);
 
     navigator.clipboard?.writeText(lines.join('\n'));
@@ -287,14 +292,103 @@ export default function CashClosingTab({
 
   return (
     <div className="space-y-6">
-      {/* FECHAMENTO DE CAIXA ESTILO CONSUMER */}
+      {/* FECHAMENTO DE CAIXA */}
+      {!cashSession?.isOpen ? (
+        <section className="bg-white rounded-2xl border border-[#EBDCCB] p-6 shadow-xs space-y-5">
+          <div className="text-center py-6 space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-red-50 text-[#D9303E] flex items-center justify-center mx-auto">
+              <Wallet className="w-7 h-7" />
+            </div>
+            <div>
+              <h3 className="font-display text-xl font-bold text-[#3A2218]">
+                Caixa Fechado
+              </h3>
+              <p className="text-xs text-[#7A5948] mt-1 max-w-md mx-auto">
+                O expediente anterior já foi encerrado e os totais foram zerados para o próximo
+                turno. Clique abaixo para informar o saldo inicial e abrir um novo caixa.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenCashModal}
+              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold inline-flex items-center gap-2 shadow cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Abrir Novo Caixa</span>
+            </button>
+          </div>
+
+          {/* Últimos Caixas Fechados (para reimprimir ou copiar relatório se precisar!) */}
+          {closedRegisters.length > 0 && (
+            <div className="pt-4 border-t border-[#EFE2D2] space-y-2.5">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#7A5948] flex items-center gap-1.5">
+                <History className="w-4 h-4 text-[#9B2B1B]" />
+                <span>Caixas Fechados Recentemente (reimpressão e relatório)</span>
+              </h4>
+              <div className="space-y-2">
+                {closedRegisters.slice(0, 5).map((reg) => (
+                  <div
+                    key={reg.id}
+                    className="rounded-xl bg-[#FFFBF5] border border-[#EBDCCB] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-extrabold text-[#3A2218]">
+                        Fechado em{' '}
+                        {new Date(reg.closedAt).toLocaleString('pt-BR', {
+                          timeZone: 'America/Bahia',
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        • <span className="text-[#9B2B1B]">{formatBRL(reg.totalRevenue)}</span>
+                      </p>
+                      <p className="text-[11px] text-[#7A5948]">
+                        {reg.confirmedCount} pedidos • Dinheiro {formatBRL(reg.byPayment?.dinheiro)} • Pix{' '}
+                        {formatBRL(reg.byPayment?.pix)} • Déb {formatBRL(reg.byPayment?.debito)} • Créd{' '}
+                        {formatBRL(reg.byPayment?.credito)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onPrintClosing?.({ ...reg, detailed: false })}
+                        className="px-3 py-1.5 rounded-lg bg-[#9B2B1B] hover:bg-[#822214] text-white font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Imprimir Resumo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPrintClosing?.({ ...reg, detailed: true })}
+                        className="px-3 py-1.5 rounded-lg bg-[#F28C28] hover:bg-[#DF7C1D] text-[#2B150B] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Detalhado</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyWhatsAppReport(reg)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>WhatsApp</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      ) : (
       <section className="bg-white rounded-2xl border border-[#EBDCCB] p-5 shadow-xs space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-emerald-700" />
             <div>
               <h3 className="font-display text-lg font-bold text-[#3A2218]">
-                Fechamento de Caixa (Estilo Consumer)
+                Fechamento de Caixa
               </h3>
               <p className="text-xs text-[#7A5948]">
                 Totais confirmados em Dinheiro, Pix, Débito e Crédito + conferência de gaveta
@@ -306,10 +400,10 @@ export default function CashClosingTab({
               type="button"
               onClick={() => onPrintClosing?.({ ...stats, detailed: false })}
               className="px-3.5 py-2 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-              title="Imprime o fechamento enxuto idêntico ao cupom do Consumer"
+              title="Imprime o resumo enxuto do fechamento de caixa na térmica"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimir Resumo (Consumer)</span>
+              <span>Imprimir Resumo</span>
             </button>
             <button
               type="button"
@@ -322,7 +416,7 @@ export default function CashClosingTab({
             </button>
             <button
               type="button"
-              onClick={copyWhatsAppReport}
+              onClick={() => copyWhatsAppReport(stats)}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
             >
               {copiedReport ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -335,6 +429,22 @@ export default function CashClosingTab({
             >
               <Download className="w-4 h-4" />
               <span>Excel (CSV)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Encerrar e fechar o caixa agora? O resumo ficará salvo no histórico de fechamentos e o painel será zerado para o próximo expediente.'
+                  )
+                ) {
+                  onCloseRegister?.(stats);
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#D9303E] hover:bg-[#B82430] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>Fechar Caixa</span>
             </button>
           </div>
         </div>
@@ -584,6 +694,7 @@ export default function CashClosingTab({
           </div>
         )}
       </section>
+      )}
 
       {/* Preferências deste Computador: Voz em Fila + WhatsApp sem acumular abas */}
       <section className="bg-white rounded-2xl border border-[#EBDCCB] p-5 shadow-xs space-y-4">
@@ -803,7 +914,7 @@ export default function CashClosingTab({
               onChange={(e) => setForm({ ...form, printer_width: e.target.value })}
               className="w-full px-3 py-2 rounded-xl border border-[#DFCBB4] text-sm bg-white"
             >
-              <option value="80mm">80 mm (Padrão Consumer)</option>
+              <option value="80mm">80 mm (Bobina padrão)</option>
               <option value="58mm">58 mm (Bobina estreita)</option>
             </select>
           </div>

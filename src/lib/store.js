@@ -686,6 +686,7 @@ export function getTodayCashSession() {
         openingNote: '',
         openedAt: null,
         closedAt: null,
+        lastClosedAt: null,
         movements: [],
         ...parsed,
         movements: Array.isArray(parsed.movements) ? parsed.movements : [],
@@ -701,8 +702,38 @@ export function getTodayCashSession() {
     openingNote: '',
     openedAt: null,
     closedAt: null,
+    lastClosedAt: null,
     movements: [],
   };
+}
+
+const CLOSED_REGISTERS_KEY = 'casinha_de_vo_closed_registers_v1';
+
+export function getClosedRegistersHistory() {
+  try {
+    const raw = localStorage.getItem(CLOSED_REGISTERS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function archiveClosedRegister(snapshot) {
+  if (!snapshot) return getClosedRegistersHistory();
+  const list = getClosedRegistersHistory();
+  const entry = {
+    id: `close-${Date.now()}`,
+    closedAt: new Date().toISOString(),
+    ...snapshot,
+  };
+  const next = [entry, ...list].slice(0, 15);
+  try {
+    localStorage.setItem(CLOSED_REGISTERS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
 }
 
 export function saveTodayCashSession(patch) {

@@ -83,11 +83,27 @@ export default function CashRegisterModal({
       ['preparing', 'ready', 'delivered'].includes(o.status)
     );
     const byPayment = { dinheiro: 0, pix: 0, debito: 0, credito: 0 };
+    const countsByPayment = { dinheiro: 0, pix: 0, debito: 0, credito: 0 };
+    let pixOnline = 0;
+    let pixBalcao = 0;
     let totalSales = 0;
+    const productCounts = {};
+
     for (const o of confirmed) {
       const v = Number(o.total) || 0;
       totalSales += v;
       byPayment[o.payment_method] = (byPayment[o.payment_method] || 0) + v;
+      countsByPayment[o.payment_method] = (countsByPayment[o.payment_method] || 0) + 1;
+      if (o.payment_method === 'pix') {
+        if (o.origin === 'online') pixOnline += v;
+        else pixBalcao += v;
+      }
+      for (const it of o.items || []) {
+        const label = it.flavor ? `${it.name} (${it.flavor})` : it.name;
+        if (!productCounts[label]) productCounts[label] = { name: label, qty: 0, revenue: 0 };
+        productCounts[label].qty += Number(it.qty) || 0;
+        productCounts[label].revenue += Number(it.line_total ?? it.unit_price * it.qty) || 0;
+      }
     }
 
     let extraInCash = 0;
@@ -112,17 +128,36 @@ export default function CashRegisterModal({
 
     return {
       count: confirmed.length,
+      confirmedCount: confirmed.length,
+      onlineCount: confirmed.filter((o) => o.origin === 'online').length,
+      balcaoCount: confirmed.filter((o) => o.origin === 'balcao').length,
+      cancelledCount: orders.filter((o) => o.status === 'cancelled').length,
+      expiredCount: orders.filter((o) => o.status === 'expired').length,
       byPayment,
+      countsByPayment,
+      pixOnline,
+      pixBalcao,
       totalSales,
+      totalRevenue: totalSales,
+      avgTicket: confirmed.length > 0 ? totalSales / confirmed.length : 0,
+      topProducts: Object.values(productCounts).sort((a, b) => b.qty - a.qty),
+      confirmedOrders: [...confirmed].sort((a, b) => a.order_number - b.order_number),
       opening,
+      openingCash: opening,
+      openedAt: session?.openedAt || null,
+      openingNote: session?.openingNote || '',
+      movements,
       extraInCash,
       extraInAll,
       extraOutCash,
       extraOutAll,
+      expectedDrawer: cashDrawerFinal,
       cashDrawerFinal,
       grandTotalFinal,
+      countedCash: null,
+      drawerDiff: null,
     };
-  }, [orders, openingInput, movements]);
+  }, [orders, openingInput, movements, session?.openedAt, session?.openingNote]);
 
   if (!open) return null;
 
@@ -160,14 +195,14 @@ export default function CashRegisterModal({
     if (busy) return;
     if (
       !window.confirm(
-        'Deseja fechar o caixa agora e ir para a tela de conferência/fechamento?'
+        'Deseja fechar o caixa agora? O resumo será salvo no histórico de fechamentos e o caixa ficará zerado para o próximo expediente.'
       )
     ) {
       return;
     }
     setBusy(true);
     try {
-      await onCloseRegister();
+      await onCloseRegister(summary);
       onClose();
       onGoToClosing?.();
     } finally {
