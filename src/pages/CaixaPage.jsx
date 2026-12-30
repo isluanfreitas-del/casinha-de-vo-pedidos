@@ -125,10 +125,14 @@ export default function CaixaPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Autenticação simples por PIN (não trava hoje à noite e destrava áudio no clique!)
-  const [unlocked, setUnlocked] = useState(
-    () => sessionStorage.getItem(AUTH_SESSION_KEY) === '1'
-  );
+  // Autenticação simples por PIN (protegido caso o navegador bloqueie sessionStorage/cookies)
+  const [unlocked, setUnlocked] = useState(() => {
+    try {
+      return sessionStorage.getItem(AUTH_SESSION_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
 
@@ -646,7 +650,11 @@ export default function CaixaPage() {
     const expected = settings?.caixa_pin || import.meta.env.VITE_CAIXA_PIN || '7788';
     if (pinInput.trim() === String(expected)) {
       unlockAudio();
-      sessionStorage.setItem(AUTH_SESSION_KEY, '1');
+      try {
+        sessionStorage.setItem(AUTH_SESSION_KEY, '1');
+      } catch {
+        // navegador com bloqueio estrito de cookies/storage
+      }
       setUnlocked(true);
       setPinError('');
       const currentSession = getTodayCashSession();
