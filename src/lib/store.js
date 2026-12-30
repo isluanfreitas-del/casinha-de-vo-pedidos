@@ -788,7 +788,10 @@ const DEFAULT_CODES_BY_NAME = [
   { match: 'cafe com leite p', code: '4' },
   { match: 'café com leite g', code: '5' },
   { match: 'cafe com leite g', code: '5' },
-  { match: 'suco natural', code: '6' },
+  { match: 'suco natural (200', code: '6' },
+  { match: 'suco natural (300', code: '33' },
+  { match: 'suco natural (500', code: '55' },
+  { match: 'suco de laranja', code: '19' },
   { match: 'coca-cola zero', code: '11z' },
   { match: 'coca cola zero', code: '11z' },
   { match: 'coca-cola (lata)', code: '11' },
@@ -797,8 +800,16 @@ const DEFAULT_CODES_BY_NAME = [
   { match: 'fanta laranja (lata)', code: '12' },
   { match: 'guaraná antarctica', code: '13' },
   { match: 'guarana antarctica', code: '13' },
+  { match: 'guaraná antártica', code: '13' },
+  { match: 'agua s/ gás', code: '16' },
+  { match: 'água s/ gás', code: '16' },
+  { match: 'agua c/ gás', code: '17' },
+  { match: 'água c/ gás', code: '17' },
   { match: 'café preto p', code: '22' },
   { match: 'cafe preto p', code: '22' },
+  { match: 'pastel de carne', code: 'pc' },
+  { match: 'pastel de frango', code: 'PF' },
+  { match: 'pastel misto', code: 'PM' },
 ];
 
 export function getProductCodesMap() {
@@ -832,21 +843,33 @@ export function parseProductMeta(product) {
   const balcaoOnly = /\[SO_BALCAO\]/i.test(rawDesc);
   const codeMatch = rawDesc.match(/\[COD:([^\]]+)\]/i);
   const cloudCode = codeMatch ? codeMatch[1].trim() : '';
+  const minMatch = rawDesc.match(/\[MIN:(\d+)\]/i);
+  const minStock = minMatch ? Math.max(0, parseInt(minMatch[1], 10)) : 3;
+  const hasCustomMin = Boolean(minMatch);
   const cleanDescription = rawDesc
     .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
     .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
+    .replace(/\s*\[MIN:\d+\]\s*/gi, ' ')
     .trim();
-  return { balcaoOnly, cloudCode, cleanDescription };
+  return { balcaoOnly, cloudCode, minStock, hasCustomMin, cleanDescription };
 }
 
-export function encodeProductDescription(cleanDesc, { balcaoOnly = false, code = '' } = {}) {
+export function encodeProductDescription(
+  cleanDesc,
+  { balcaoOnly = false, code = '', minStock = null } = {}
+) {
   const base = String(cleanDesc || '')
     .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
     .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
+    .replace(/\s*\[MIN:\d+\]\s*/gi, ' ')
     .trim();
   const tags = [];
   if (balcaoOnly) tags.push('[SO_BALCAO]');
   if (String(code || '').trim()) tags.push(`[COD:${String(code).trim()}]`);
+  if (minStock !== null && minStock !== undefined && minStock !== '' && Number(minStock) !== 3) {
+    const num = Math.max(0, parseInt(minStock, 10) || 0);
+    tags.push(`[MIN:${num}]`);
+  }
   return [base, ...tags].filter(Boolean).join(' ').trim();
 }
 
@@ -1168,6 +1191,33 @@ export async function quickUpdateProduct(productId, patch) {
     .single();
   if (error) throw error;
   return data;
+}
+
+export async function bulkUpdateProducts(productIds, patch) {
+  const ids = Array.isArray(productIds) ? productIds.filter(Boolean) : [];
+  if (!ids.length) return [];
+  const nowIso = new Date().toISOString();
+
+  if (!isSupabaseConfigured) {
+    const db = loadDemoDb();
+    const updated = [];
+    for (const prod of db.products) {
+      if (ids.includes(prod.id)) {
+        Object.assign(prod, patch, { updated_at: nowIso });
+        updated.push(prod);
+      }
+    }
+    saveDemoDb(db);
+    return updated;
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .update({ ...patch, updated_at: nowIso })
+    .in('id', ids)
+    .select('*');
+  if (error) throw error;
+  return data || [];
 }
 
 export async function deleteProduct(productId) {
