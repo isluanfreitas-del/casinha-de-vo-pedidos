@@ -149,7 +149,10 @@ export default function CashClosingTab({
       totalRevenue,
       avgTicket: confirmed.length > 0 ? totalRevenue / confirmed.length : 0,
       topProducts,
+      confirmedOrders: [...confirmed].sort((a, b) => a.order_number - b.order_number),
       openingCash,
+      openedAt: cashSession?.openedAt || null,
+      openingNote: cashSession?.openingNote || '',
       movements,
       extraInCash,
       extraInAll,
@@ -160,7 +163,7 @@ export default function CashClosingTab({
       countedCash: countedCash !== null && Number.isFinite(countedCash) ? countedCash : null,
       drawerDiff,
     };
-  }, [orders, openingCash, countedCash, cashSession?.movements]);
+  }, [orders, openingCash, countedCash, cashSession?.movements, cashSession?.openedAt, cashSession?.openingNote]);
 
   function handleOpeningCashChange(val) {
     setOpeningCashInput(val);
@@ -301,11 +304,21 @@ export default function CashClosingTab({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => onPrintClosing?.(stats)}
+              onClick={() => onPrintClosing?.({ ...stats, detailed: false })}
               className="px-3.5 py-2 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              title="Imprime o fechamento enxuto idêntico ao cupom do Consumer"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimir Fechamento (80mm)</span>
+              <span>Imprimir Resumo (Consumer)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onPrintClosing?.({ ...stats, detailed: true })}
+              className="px-3.5 py-2 rounded-xl bg-[#F28C28] hover:bg-[#DF7C1D] text-[#2B150B] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              title="Imprime o fechamento completo com cada pedido, forma de pagamento e itens vendidos"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Imprimir Detalhado</span>
             </button>
             <button
               type="button"
