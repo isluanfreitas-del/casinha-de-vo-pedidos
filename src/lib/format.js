@@ -185,6 +185,14 @@ export function buildWhatsAppReadyText(order) {
   return `Olá, ${order.customer_name}! 🏡💛\n\nSeu pedido *${num}* no *Casinha de Vó* já está *PRONTO*! Pode descer e informar o número *${num}* no balcão. 😋`;
 }
 
+export function buildWhatsAppAwaitingPixText(order) {
+  const num = formatOrderNumber(order.order_number);
+  if (order.status === 'expired') {
+    return `Olá, ${order.customer_name}! Aqui é da *Casinha de Vó*.\n\nVimos que o tempo de reserva do seu pedido *${num}* (${formatBRL(order.total)}) expirou antes da confirmação do Pix.\n\nSe você já realizou o pagamento, por favor volte na página do seu pedido e clique em *"Já paguei"* ou envie o comprovante por aqui para conferirmos e liberarmos!`;
+  }
+  return `Olá, ${order.customer_name}! Aqui é da *Casinha de Vó*.\n\nVimos que o seu pedido *${num}* (${formatBRL(order.total)}) ainda está aguardando a confirmação do Pix.\n\nSe já deu tudo certo com o pagamento, por favor volte até a página onde fez o pedido e clique em *"Já paguei"* ou envie o comprovante por aqui para liberarmos o preparo na hora!`;
+}
+
 export function buildWhatsAppReadyUrl(order) {
   return buildWhatsAppCustomerChatUrl(order, buildWhatsAppReadyText(order));
 }

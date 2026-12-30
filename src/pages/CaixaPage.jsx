@@ -65,6 +65,7 @@ import {
 } from '../lib/store';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
+  buildWhatsAppAwaitingPixText,
   buildWhatsAppReadyText,
   formatBRL,
   formatCountdownShort,
@@ -158,6 +159,7 @@ export default function CaixaPage() {
   const [notifiedMap, setNotifiedMap] = useState(() => getNotifiedOrdersMap());
   const [searchTerm, setSearchTerm] = useState('');
   const [showArchive, setShowArchive] = useState(false);
+  const [showLateHistory, setShowLateHistory] = useState(true);
 
   // Modais e Impressão
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -444,11 +446,16 @@ export default function CaixaPage() {
     }
   }
 
-  function handleOpenWhatsApp(order, isReadyNotice = false) {
+  function handleOpenWhatsApp(order, mode = 'plain') {
     if (!order?.customer_whatsapp) return;
-    const msg = isReadyNotice ? buildWhatsAppReadyText(order) : '';
+    let msg = '';
+    if (mode === true || mode === 'ready') {
+      msg = buildWhatsAppReadyText(order);
+    } else if (mode === 'awaiting_pix') {
+      msg = buildWhatsAppAwaitingPixText(order);
+    }
     openWhatsAppDirect(order.customer_whatsapp, msg, caixaPrefs.whatsappMode || 'app');
-    if (isReadyNotice) {
+    if (mode === true || mode === 'ready' || mode === 'awaiting_pix') {
       setNotifiedMap(markOrderNotified(order.id));
     }
   }
@@ -535,7 +542,13 @@ export default function CaixaPage() {
         setActiveTab('estoque');
       } else if (e.key === 'F4' && selectedOrder) {
         e.preventDefault();
-        handleOpenWhatsApp(selectedOrder, selectedOrder.status === 'ready');
+        const waMode =
+          selectedOrder.status === 'ready'
+            ? 'ready'
+            : ['awaiting_pix', 'expired'].includes(selectedOrder.status)
+            ? 'awaiting_pix'
+            : 'plain';
+        handleOpenWhatsApp(selectedOrder, waMode);
       } else if (e.key === 'F6' && selectedOrder) {
         e.preventDefault();
         if (['awaiting_pix', 'pix_reported'].includes(selectedOrder.status)) {
@@ -599,6 +612,20 @@ export default function CaixaPage() {
       filteredOrders.filter((o) =>
         ['delivered', 'cancelled', 'expired'].includes(o.status)
       ),
+    [filteredOrders]
+  );
+
+  // Histórico dedicado: pedidos com "PAGO APÓS EXPIRAR" ou que expiraram hoje
+  const lateAndExpiredOrders = useMemo(
+    () =>
+      filteredOrders
+        .filter((o) => o.late_payment_flag || o.status === 'expired')
+        .sort((a, b) => {
+          if (Boolean(b.late_payment_flag) !== Boolean(a.late_payment_flag)) {
+            return b.late_payment_flag ? 1 : -1;
+          }
+          return b.order_number - a.order_number;
+        }),
     [filteredOrders]
   );
 
@@ -1104,7 +1131,7 @@ export default function CaixaPage() {
 
         {/* Sub-barra Liquid Glass de Abas + Indicadores */}
         {!focusMode && (
-          <div className="glass-bar px-4 py-2.5 sticky top-[64px] z-20">
+          <div className="glass-bar px-4 py-2.5">
             <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
               {/* Abas */}
               <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl">
@@ -1319,7 +1346,7 @@ export default function CaixaPage() {
                   <KanbanColumn
                     title="Aguardando Pix"
                     dotClass="bg-slate-400"
-                    subtitle="Cliente ainda pagando — aguarde"
+                    subtitle="Cliente ainda pagando — clique p/ orientar"
                     count={colAwaiting.length}
                     headerBg="bg-slate-100/90 text-slate-800 border-slate-200"
                     emptyText="Nenhum cliente aguardando Pix"
@@ -1333,18 +1360,62 @@ export default function CaixaPage() {
                             )
                           )
                         : 0;
+                      const minsElapsed = getMinutesSince(order.created_at, nowMs);
+                      const isDelayed = minsElapsed >= 2;
+                      const guidedAt = notifiedMap[order.id];
                       return (
                         <OrderCard
                           key={order.id}
                           order={order}
                           nowMs={nowMs}
-                          accentClass="border-l-4 border-l-slate-400 bg-white/90"
+                          accentClass={
+                            isDelayed
+                              ? 'border-l-4 border-l-amber-400 bg-amber-50/25 ring-1 ring-amber-200'
+                              : 'border-l-4 border-l-slate-400 bg-white/90'
+                          }
                           onSelect={() => setSelectedOrderId(order.id)}
                           extraBadge={
-                            <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-                              <Clock className="w-3 h-3" />
-                              {formatCountdownShort(leftSec)}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                                <Clock className="w-3 h-3" />
+                                {formatCountdownShort(leftSec)}
+                              </span>
+                              {isDelayed && !guidedAt && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-full">
+                                  Demorando — orientar
+                                </span>
+                              )}
+                              {guidedAt && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                  <Check className="w-3 h-3" />
+                                  Orientado às {formatTimeBR(guidedAt)}
+                                </span>
+                              )}
+                            </div>
+                          }
+                          quickActions={
+                            order.customer_whatsapp ? (
+                              <div className="pt-2">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenWhatsApp(order, 'awaiting_pix');
+                                  }}
+                                  className={`w-full py-2 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                                    isDelayed && !guidedAt
+                                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-2xs'
+                                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                                  }`}
+                                  title="Enviar orientação no WhatsApp para o cliente voltar na página do pedido e enviar o comprovante"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>
+                                    {guidedAt ? 'Reenviar orientação Pix' : 'Orientar no WhatsApp'}
+                                  </span>
+                                </button>
+                              </div>
+                            ) : null
                           }
                         />
                       );
@@ -1596,6 +1667,91 @@ export default function CaixaPage() {
                   })}
                 </KanbanColumn>
               </div>
+
+              {/* Histórico Dedicado: Pagos após expirar & Expirados de Hoje */}
+              {!focusMode && lateAndExpiredOrders.length > 0 && (
+                <section className="glass-card rounded-2xl overflow-hidden border-rose-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setShowLateHistory((v) => !v)}
+                    className="w-full px-4 py-3 bg-rose-50/70 hover:bg-rose-50 flex items-center justify-between text-xs font-bold text-rose-900 cursor-pointer transition"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-rose-600" />
+                      <span>
+                        Histórico: Pagos após Expirar & Expirados ({lateAndExpiredOrders.length})
+                      </span>
+                      {lateAndExpiredOrders.some((o) => o.late_payment_flag) && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                          {lateAndExpiredOrders.filter((o) => o.late_payment_flag).length} pago(s) após expirar
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-rose-700 font-semibold">
+                      {showLateHistory ? 'Ocultar' : 'Mostrar'}
+                    </span>
+                  </button>
+                  {showLateHistory && (
+                    <div className="divide-y divide-slate-100 border-t border-rose-200/60 bg-white/95">
+                      {lateAndExpiredOrders.map((o) => {
+                        const meta = STATUS_META[o.status] || STATUS_META.expired;
+                        const guidedAt = notifiedMap[o.id];
+                        return (
+                          <div
+                            key={o.id}
+                            onClick={() => setSelectedOrderId(o.id)}
+                            className={`px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-slate-50 cursor-pointer ${
+                              o.late_payment_flag ? 'bg-rose-50/35' : ''
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 flex-wrap min-w-[220px]">
+                              <span className="font-mono font-bold text-sm text-[#9B2B1B]">
+                                {formatOrderNumber(o.order_number)}
+                              </span>
+                              <span className="font-bold text-slate-900">{o.customer_name}</span>
+                              {o.late_payment_flag && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600 text-white font-bold text-[10px]">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  PAGO APÓS EXPIRAR
+                                </span>
+                              )}
+                              <span className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${meta.badge}`}>
+                                {meta.label}
+                              </span>
+                              <span className="text-slate-500 font-mono text-[11px]">
+                                Criado {formatTimeBR(o.created_at)}
+                                {o.pix_reported_at
+                                  ? ` • Pix informado ${formatTimeBR(o.pix_reported_at)}`
+                                  : ''}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-slate-900">
+                                {formatBRL(o.total)}
+                              </span>
+                              {o.customer_whatsapp && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenWhatsApp(o, 'awaiting_pix');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                  title="Enviar orientação por WhatsApp"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>{guidedAt ? 'Reenviar aviso' : 'Orientar WhatsApp'}</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* Histórico Recolhível de Entregues / Cancelados / Expirados */}
               {!focusMode && archivedOrders.length > 0 && (
@@ -1931,9 +2087,16 @@ export default function CaixaPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      handleOpenWhatsApp(selectedOrder, selectedOrder.status === 'ready')
+                      handleOpenWhatsApp(
+                        selectedOrder,
+                        selectedOrder.status === 'ready'
+                          ? 'ready'
+                          : ['awaiting_pix', 'expired'].includes(selectedOrder.status)
+                          ? 'awaiting_pix'
+                          : 'plain'
+                      )
                     }
-                    className="w-full py-3 rounded-xl bg-[#1F9D55] hover:bg-[#178245] text-white font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>
@@ -1941,6 +2104,8 @@ export default function CaixaPage() {
                         ? notifiedMap[selectedOrder.id]
                           ? `Avisado às ${formatTimeBR(notifiedMap[selectedOrder.id])} — Enviar novamente (F4)`
                           : 'Avisar no WhatsApp que está PRONTO (F4)'
+                        : ['awaiting_pix', 'expired'].includes(selectedOrder.status)
+                        ? 'Enviar orientação Pix no WhatsApp (voltar na página / comprovante) (F4)'
                         : `Abrir conversa WhatsApp — ${selectedOrder.customer_whatsapp} (F4)`}
                     </span>
                   </button>
