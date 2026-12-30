@@ -17,6 +17,9 @@ import {
 import {
   fetchStoreBundle,
   createOrderAtomic,
+  formatJuiceVariant,
+  hasContainerChoice,
+  parseProductFlavors,
   parseProductMeta,
   subscribeRealtime,
 } from '../lib/store';
@@ -48,6 +51,8 @@ export default function MenuPage() {
   const [cart, setCart] = useState({});
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [flavorModalProduct, setFlavorModalProduct] = useState(null);
+  const [selectedContainer, setSelectedContainer] = useState('Copo');
+  const [unavailableFlavorNotice, setUnavailableFlavorNotice] = useState('');
 
   // Dados do cliente (lembrados no celular)
   const [customerName, setCustomerName] = useState('');
@@ -198,7 +203,10 @@ export default function MenuPage() {
 
   function handleAddClick(prod) {
     if (!canAddMore(prod)) return;
-    if (prod.flavors && prod.flavors.length > 0) {
+    const parsedFlavors = parseProductFlavors(prod);
+    if (parsedFlavors.length > 0 || hasContainerChoice(prod)) {
+      setSelectedContainer('Copo');
+      setUnavailableFlavorNotice('');
       setFlavorModalProduct(prod);
       return;
     }
@@ -537,7 +545,10 @@ export default function MenuPage() {
                   const promoPrice = Number(prod.promo_price);
                   const hasDiscount = promo.active && promoPrice < normalPrice;
                   const displayPrice = promo.active ? promoPrice : normalPrice;
-                  const hasFlavors = prod.flavors && prod.flavors.length > 0;
+                  const parsedFlavors = parseProductFlavors(prod);
+                  const availableFlavors = parsedFlavors.filter((f) => f.available);
+                  const hasContainer = hasContainerChoice(prod);
+                  const hasChoices = parsedFlavors.length > 0 || hasContainer;
 
                   return (
                     <div
@@ -558,11 +569,19 @@ export default function MenuPage() {
                           <h3 className="font-bold text-[15px] text-[#3A2218] leading-snug">
                             {prod.name}
                           </h3>
-                          {parseProductMeta(prod).cleanDescription && (
+                          {parsedFlavors.length > 0 ? (
+                            <p className="text-xs text-[#7A5948] mt-0.5 line-clamp-2">
+                              ({parsedFlavors.map((f) => f.name).join(', ')})
+                              {hasContainer ? ' • Copo ou Jarra' : ''}
+                            </p>
+                          ) : parseProductMeta(prod).cleanDescription ? (
                             <p className="text-xs text-[#7A5948] mt-0.5 line-clamp-2">
                               {parseProductMeta(prod).cleanDescription}
+                              {hasContainer ? ' • Copo ou Jarra' : ''}
                             </p>
-                          )}
+                          ) : hasContainer ? (
+                            <p className="text-xs text-[#7A5948] mt-0.5">Copo ou Jarra</p>
+                          ) : null}
 
                           {/* Preço */}
                           <div className="flex flex-wrap items-baseline gap-2 mt-2">
@@ -608,9 +627,11 @@ export default function MenuPage() {
                                 🟢 Disponível hoje
                               </span>
                             )}
-                            {hasFlavors && !soldOut && (
+                            {parsedFlavors.length > 0 && !soldOut && (
                               <span className="text-[11px] text-[#7A5948] font-medium">
-                                • {prod.flavors.length} sabores
+                                • {availableFlavors.length > 0
+                                  ? `${availableFlavors.length} sabor(es) hoje`
+                                  : 'Verificar disponibilidade'}
                               </span>
                             )}
                           </div>
@@ -627,7 +648,7 @@ export default function MenuPage() {
                           >
                             {soldOut ? 'Esgotado' : 'Pausado'}
                           </button>
-                        ) : qtyInCart > 0 && !hasFlavors ? (
+                        ) : qtyInCart > 0 && !hasChoices ? (
                           <div className="flex items-center gap-1.5 bg-[#FFF4E4] border border-[#F28C28]/50 rounded-xl p-1">
                             <button
                               type="button"
@@ -658,9 +679,9 @@ export default function MenuPage() {
                             className="px-3.5 py-2.5 rounded-xl bg-[#9B2B1B] hover:bg-[#822214] disabled:bg-[#D5C3B3] text-white text-xs font-extrabold flex items-center gap-1 shadow-sm active:scale-95 transition cursor-pointer disabled:cursor-not-allowed"
                           >
                             <Plus className="w-4 h-4" />
-                            {hasFlavors
+                            {hasChoices
                               ? qtyInCart > 0
-                                ? `Sabor (${qtyInCart})`
+                                ? `Alterar (${qtyInCart})`
                                 : 'Escolher'
                               : 'Adicionar'}
                           </button>
@@ -720,71 +741,183 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Modal de Escolha de Sabor (ex: Suco Natural) */}
-      {flavorModalProduct && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-fade-up">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#3A2218]">
-                  {flavorModalProduct.emoji} {flavorModalProduct.name}
-                </h3>
-                <p className="text-xs text-[#7A5948]">Selecione o sabor desejado</p>
+      {/* Modal de Escolha de Sabor e Copo/Jarra */}
+      {flavorModalProduct && (() => {
+        const modalFlavors = parseProductFlavors(flavorModalProduct);
+        const modalHasContainer = hasContainerChoice(flavorModalProduct);
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-fade-up space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[#3A2218]">
+                    {flavorModalProduct.emoji} {flavorModalProduct.name}
+                  </h3>
+                  <p className="text-xs text-[#7A5948]">
+                    {modalFlavors.length > 0 && modalHasContainer
+                      ? 'Escolha Copo ou Jarra e o sabor desejado'
+                      : modalHasContainer
+                      ? 'Escolha como deseja receber'
+                      : 'Selecione o sabor desejado'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFlavorModalProduct(null)}
+                  className="p-2 rounded-full hover:bg-[#FBF3E7] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Opção Copo ou Jarra (somente sucos 500ml) */}
+              {modalHasContainer && modalFlavors.length > 0 && (
+                <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FBF3E7] border border-[#EBDCCB]">
+                  {['Copo', 'Jarra'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setSelectedContainer(opt)}
+                      className={`py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                        selectedContainer === opt
+                          ? 'bg-[#9B2B1B] text-white shadow-xs'
+                          : 'bg-white text-[#5C3D2E] hover:bg-[#FFF8EF]'
+                      }`}
+                    >
+                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {unavailableFlavorNotice && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <span>{unavailableFlavorNotice}</span>
+                </div>
+              )}
+
+              <div className="space-y-2 max-h-72 overflow-y-auto">
+                {modalFlavors.length > 0 ? (
+                  modalFlavors.map((flv) => {
+                    const variantLabel = formatJuiceVariant(
+                      flv.name,
+                      modalHasContainer ? selectedContainer : ''
+                    );
+                    const k = makeCartKey(flavorModalProduct.id, variantLabel);
+                    const q = cart[k]?.qty || 0;
+
+                    if (!flv.available) {
+                      return (
+                        <button
+                          key={flv.name}
+                          type="button"
+                          onClick={() =>
+                            setUnavailableFlavorNotice(
+                              `${flv.name}: verificar disponibilidade do sabor.`
+                            )
+                          }
+                          className="w-full flex items-center justify-between p-3 rounded-xl border border-amber-200 bg-amber-50/50 text-left cursor-pointer hover:bg-amber-50 transition"
+                        >
+                          <span className="font-bold text-sm text-[#7A5948]">{flv.name}</span>
+                          <span className="text-[11px] font-extrabold text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full">
+                            Verificar disponibilidade
+                          </span>
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={flv.name}
+                        className="flex items-center justify-between p-3 rounded-xl border border-[#EBDCCB] bg-[#FFFBF5]"
+                      >
+                        <div>
+                          <span className="font-bold text-sm text-[#3A2218]">{flv.name}</span>
+                          {modalHasContainer && (
+                            <span className="ml-1.5 text-[11px] font-bold text-[#7A5948]">
+                              ({selectedContainer})
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {q > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => updateQty(flavorModalProduct, -1, variantLabel)}
+                                className="w-8 h-8 rounded-lg bg-white border border-[#E5D5C3] flex items-center justify-center text-[#9B2B1B] cursor-pointer"
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <span className="w-5 text-center font-extrabold text-sm">{q}</span>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUnavailableFlavorNotice('');
+                              updateQty(flavorModalProduct, 1, variantLabel);
+                            }}
+                            disabled={!canAddMore(flavorModalProduct)}
+                            className="w-8 h-8 rounded-lg bg-[#9B2B1B] text-white flex items-center justify-center cursor-pointer disabled:opacity-40"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  ['Copo', 'Jarra'].map((opt) => {
+                    const k = makeCartKey(flavorModalProduct.id, opt);
+                    const q = cart[k]?.qty || 0;
+                    return (
+                      <div
+                        key={opt}
+                        className="flex items-center justify-between p-3 rounded-xl border border-[#EBDCCB] bg-[#FFFBF5]"
+                      >
+                        <span className="font-bold text-sm text-[#3A2218]">
+                          {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {q > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => updateQty(flavorModalProduct, -1, opt)}
+                                className="w-8 h-8 rounded-lg bg-white border border-[#E5D5C3] flex items-center justify-center text-[#9B2B1B] cursor-pointer"
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <span className="w-5 text-center font-extrabold text-sm">{q}</span>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => updateQty(flavorModalProduct, 1, opt)}
+                            disabled={!canAddMore(flavorModalProduct)}
+                            className="w-8 h-8 rounded-lg bg-[#9B2B1B] text-white flex items-center justify-center cursor-pointer disabled:opacity-40"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => setFlavorModalProduct(null)}
-                className="p-2 rounded-full hover:bg-[#FBF3E7] cursor-pointer"
+                className="mt-4 w-full py-3 rounded-xl bg-[#3A2218] text-white font-bold text-sm cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                Confirmar seleção
               </button>
             </div>
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {(flavorModalProduct.flavors || []).map((flv) => {
-                const k = makeCartKey(flavorModalProduct.id, flv);
-                const q = cart[k]?.qty || 0;
-                return (
-                  <div
-                    key={flv}
-                    className="flex items-center justify-between p-3 rounded-xl border border-[#EBDCCB] bg-[#FFFBF5]"
-                  >
-                    <span className="font-bold text-sm text-[#3A2218]">{flv}</span>
-                    <div className="flex items-center gap-2">
-                      {q > 0 && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => updateQty(flavorModalProduct, -1, flv)}
-                            className="w-8 h-8 rounded-lg bg-white border border-[#E5D5C3] flex items-center justify-center text-[#9B2B1B] cursor-pointer"
-                          >
-                            <Minus className="w-4 h-4" />
-                          </button>
-                          <span className="w-5 text-center font-extrabold text-sm">{q}</span>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => updateQty(flavorModalProduct, 1, flv)}
-                        disabled={!canAddMore(flavorModalProduct)}
-                        className="w-8 h-8 rounded-lg bg-[#9B2B1B] text-white flex items-center justify-center cursor-pointer disabled:opacity-40"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => setFlavorModalProduct(null)}
-              className="mt-4 w-full py-3 rounded-xl bg-[#3A2218] text-white font-bold text-sm cursor-pointer"
-            >
-              Confirmar seleção
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Drawer / Modal de Checkout */}
       {checkoutOpen && (

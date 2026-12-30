@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { formatBRL, formatTimeBR } from '../lib/format';
 import { addCashMovement, removeCashMovement } from '../lib/store';
+import JuiceFlavorsPanel from './JuiceFlavorsPanel';
 
 const OPERATION_TYPES = [
   {
@@ -41,6 +42,8 @@ export default function CashRegisterModal({
   session,
   onSessionChange,
   orders,
+  products = [],
+  onRefreshProducts,
   settings,
   onOpenRegister,
   onUpdateRegister,
@@ -369,6 +372,16 @@ export default function CashRegisterModal({
                   <Square className="w-3.5 h-3.5 fill-current" />
                   <span>Fechar Caixa e Conferir</span>
                 </button>
+              </div>
+            )}
+
+            {products.length > 0 && (
+              <div className="pt-2 border-t border-[#E5D3BE]">
+                <JuiceFlavorsPanel
+                  products={products}
+                  onRefresh={onRefreshProducts}
+                  compact
+                />
               </div>
             )}
           </form>

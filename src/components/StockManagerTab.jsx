@@ -28,6 +28,7 @@ import {
   encodeProductDescription,
   getProductCode,
   getProductCodesMap,
+  parseProductFlavors,
   parseProductMeta,
   quickUpdateProduct,
   saveProduct,
@@ -35,6 +36,7 @@ import {
   updateStockPool,
 } from '../lib/store';
 import { formatBRL } from '../lib/format';
+import JuiceFlavorsPanel from './JuiceFlavorsPanel';
 
 const EMPTY_FORM = {
   id: null,
@@ -515,6 +517,9 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
         </div>
       </section>
 
+      {/* Sabores de Suco do Dia (sincroniza 200ml, 300ml e 500ml em 1 clique) */}
+      <JuiceFlavorsPanel products={products} onRefresh={onRefresh} />
+
       {/* Cabeçalho Produtos + Filtros Rápidos + Alterar em Lote */}
       <div className="bg-white rounded-2xl border border-[#EBDCCB] p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -866,7 +871,10 @@ export default function StockManagerTab({ products, pools, onRefresh }) {
                                   Até 20h:{' '}
                                   <strong className="text-[#9B2B1B]">{formatBRL(prod.promo_price)}</strong> •
                                   Normal: <strong>{formatBRL(prod.normal_price)}</strong>
-                                  {prod.flavors?.length > 0 && ` • Sabores: ${prod.flavors.join(', ')}`}
+                                  {prod.flavors?.length > 0 &&
+                                    ` • Sabores: ${parseProductFlavors(prod)
+                                      .map((f) => (f.available ? f.name : `${f.name} (verificar)`))
+                                      .join(', ')}`}
                                 </p>
                               )}
                             </div>

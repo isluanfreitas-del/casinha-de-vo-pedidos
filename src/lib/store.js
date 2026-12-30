@@ -1220,6 +1220,72 @@ export async function bulkUpdateProducts(productIds, patch) {
   return data || [];
 }
 
+// ============================================================================
+// SABORES DE SUCO DO DIA (DISPONÍVEL vs VERIFICAR DISPONIBILIDADE) E COPO/JARRA
+// ============================================================================
+export const DEFAULT_JUICE_FLAVORS = [
+  'Manga',
+  'Goiaba',
+  'Umbu',
+  'Caju',
+  'Acerola',
+  'Maracujá',
+];
+
+export function parseProductFlavors(product) {
+  const list = Array.isArray(product?.flavors) ? product.flavors : [];
+  return list
+    .map((raw) => {
+      const str = String(raw || '').trim();
+      if (!str) return null;
+      const unavailable = str.startsWith('~');
+      const name = unavailable ? str.slice(1).trim() : str;
+      if (!name) return null;
+      return { name, available: !unavailable, raw: str };
+    })
+    .filter(Boolean);
+}
+
+export function encodeFlavorList(entries) {
+  const seen = new Set();
+  const out = [];
+  for (const item of entries || []) {
+    const name = String(item?.name || '').trim().replace(/^~+/, '');
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item.available === false ? `~${name}` : name);
+  }
+  return out;
+}
+
+export function isNaturalJuiceProduct(product) {
+  const n = String(product?.name || '').toLowerCase();
+  return n.includes('suco') && n.includes('natural');
+}
+
+export function hasContainerChoice(product) {
+  const n = String(product?.name || '').toLowerCase();
+  return n.includes('suco') && n.includes('500');
+}
+
+export function formatJuiceVariant(flavorName = '', container = '') {
+  const f = String(flavorName || '').trim();
+  const c = String(container || '').trim();
+  if (f && c) return `${f} • ${c}`;
+  return f || c || '';
+}
+
+export async function syncNaturalJuiceFlavors(products, flavorEntries) {
+  const juiceIds = (products || [])
+    .filter((p) => isNaturalJuiceProduct(p))
+    .map((p) => p.id);
+  if (!juiceIds.length) return [];
+  const encoded = encodeFlavorList(flavorEntries);
+  return bulkUpdateProducts(juiceIds, { flavors: encoded });
+}
+
 export async function deleteProduct(productId) {
   if (!isSupabaseConfigured) {
     const db = loadDemoDb();

@@ -24,9 +24,12 @@ import {
   applyOrderAdjustment,
   clearHeldOrders,
   createOrderAtomic,
+  formatJuiceVariant,
   getHeldOrders,
   getProductCode,
   getProductCodesMap,
+  hasContainerChoice,
+  parseProductFlavors,
   removeHeldOrder,
   saveHeldOrder,
 } from '../lib/store';
@@ -56,6 +59,8 @@ export default function PosSaleModal({
   const [codeQuery, setCodeQuery] = useState('');
   const [quickQty, setQuickQty] = useState(1);
   const [quickFlavor, setQuickFlavor] = useState('');
+  const [quickContainer, setQuickContainer] = useState('Copo');
+  const [modalContainer, setModalContainer] = useState('Copo');
 
   // Carrinho e descontos individuais por item: { [cartKey]: valorDescontoTotalNoItem }
   const [cart, setCart] = useState({});
@@ -234,8 +239,11 @@ export default function PosSaleModal({
 
   useEffect(() => {
     setQuickQty(1);
-    if (searchResult.exact?.flavors?.length > 0) {
-      setQuickFlavor(searchResult.exact.flavors[0]);
+    setQuickContainer('Copo');
+    const parsed = parseProductFlavors(searchResult.exact);
+    if (parsed.length > 0) {
+      const firstAvail = parsed.find((f) => f.available) || parsed[0];
+      setQuickFlavor(firstAvail.name);
     } else {
       setQuickFlavor('');
     }
@@ -300,13 +308,18 @@ export default function PosSaleModal({
     return true;
   }
 
-  function handleQuickAdd(prod, qty = quickQty, flavor = quickFlavor) {
+  function handleQuickAdd(prod, qty = quickQty, flavor = quickFlavor, container = quickContainer) {
     if (!prod) return;
-    const chosenFlavor = prod.flavors?.length > 0 ? flavor || prod.flavors[0] : '';
-    const ok = addItem(prod, qty, chosenFlavor);
+    const parsed = parseProductFlavors(prod);
+    const hasContainer = hasContainerChoice(prod);
+    const firstAvail = parsed.find((f) => f.available) || parsed[0];
+    const baseFlavor = parsed.length > 0 ? flavor || firstAvail?.name || '' : '';
+    const chosenVariant = formatJuiceVariant(baseFlavor, hasContainer ? container || 'Copo' : '');
+    const ok = addItem(prod, qty, chosenVariant);
     if (ok) {
       setCodeQuery('');
       setQuickQty(1);
+      setQuickContainer('Copo');
       setTimeout(() => codeInputRef.current?.focus(), 30);
     }
   }
@@ -1232,20 +1245,42 @@ export default function PosSaleModal({
                                 </button>
                               </div>
 
-                              {prod.flavors?.length > 0 && (
-                                <div className="flex flex-wrap justify-center gap-1.5">
-                                  {prod.flavors.map((flv) => (
+                              {hasContainerChoice(prod) && (
+                                <div className="flex justify-center gap-1.5">
+                                  {['Copo', 'Jarra'].map((opt) => (
                                     <button
-                                      key={flv}
+                                      key={opt}
                                       type="button"
-                                      onClick={() => setQuickFlavor(flv)}
-                                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
-                                        quickFlavor === flv
-                                          ? 'bg-[#9B2B1B] text-white border-[#9B2B1B]'
+                                      onClick={() => setQuickContainer(opt)}
+                                      className={`px-3 py-1 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                                        quickContainer === opt
+                                          ? 'bg-[#3A2218] text-[#F4B942] border-[#3A2218]'
                                           : 'bg-stone-50 text-stone-700 border-stone-300'
                                       }`}
                                     >
-                                      {flv}
+                                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {parseProductFlavors(prod).length > 0 && (
+                                <div className="flex flex-wrap justify-center gap-1.5">
+                                  {parseProductFlavors(prod).map((flv) => (
+                                    <button
+                                      key={flv.name}
+                                      type="button"
+                                      onClick={() => setQuickFlavor(flv.name)}
+                                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                                        quickFlavor === flv.name
+                                          ? 'bg-[#9B2B1B] text-white border-[#9B2B1B]'
+                                          : flv.available
+                                          ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                          : 'bg-amber-50 text-amber-900 border-amber-300 opacity-75'
+                                      }`}
+                                      title={flv.available ? 'Disponível hoje' : 'Verificar disponibilidade'}
+                                    >
+                                      {flv.available ? flv.name : `⚠ ${flv.name}`}
                                     </button>
                                   ))}
                                 </div>
@@ -1254,7 +1289,9 @@ export default function PosSaleModal({
                               <button
                                 type="button"
                                 disabled={rem <= 0}
-                                onClick={() => handleQuickAdd(prod, quickQty, quickFlavor)}
+                                onClick={() =>
+                                  handleQuickAdd(prod, quickQty, quickFlavor, quickContainer)
+                                }
                                 className="w-full py-2.5 rounded-lg border-2 border-stone-300 hover:border-[#1E8E4E] hover:bg-emerald-50 disabled:opacity-45 font-extrabold text-sm text-stone-800 flex items-center justify-center gap-2 cursor-pointer"
                               >
                                 <Plus className="w-4 h-4" />
@@ -1570,8 +1607,12 @@ export default function PosSaleModal({
                             type="button"
                             disabled={disabled}
                             onClick={() => {
-                              if (p.flavors?.length > 0) setFlavorPickProd(p);
-                              else addItem(p, 1, '');
+                              if (parseProductFlavors(p).length > 0 || hasContainerChoice(p)) {
+                                setModalContainer('Copo');
+                                setFlavorPickProd(p);
+                              } else {
+                                addItem(p, 1, '');
+                              }
                             }}
                             className={`relative text-left p-3 rounded-2xl border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                               inCart > 0
@@ -1898,38 +1939,91 @@ export default function PosSaleModal({
         </div>
       )}
 
-      {/* Submodal rápido de sabor */}
-      {flavorPickProd && (
-        <div className="fixed inset-0 z-60 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-4 max-w-xs w-full space-y-3 shadow-2xl">
-            <h3 className="font-bold text-sm text-[#3A2218]">
-              Sabor — {flavorPickProd.name}
-            </h3>
-            <div className="grid grid-cols-1 gap-2">
-              {flavorPickProd.flavors.map((flv) => (
-                <button
-                  key={flv}
-                  type="button"
-                  onClick={() => {
-                    addItem(flavorPickProd, 1, flv);
-                    setFlavorPickProd(null);
-                  }}
-                  className="py-2.5 px-3 rounded-xl border border-[#E5D3BE] hover:bg-[#FFF4E4] hover:border-[#F28C28] text-left font-bold text-sm cursor-pointer"
-                >
-                  {flv}
-                </button>
-              ))}
+      {/* Submodal rápido de sabor e Copo/Jarra */}
+      {flavorPickProd && (() => {
+        const pickFlavors = parseProductFlavors(flavorPickProd);
+        const pickHasContainer = hasContainerChoice(flavorPickProd);
+        return (
+          <div className="fixed inset-0 z-60 bg-black/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl p-4 max-w-xs w-full space-y-3 shadow-2xl">
+              <h3 className="font-bold text-sm text-[#3A2218]">
+                {pickFlavors.length > 0 ? 'Sabor' : 'Recipiente'} — {flavorPickProd.name}
+              </h3>
+
+              {pickHasContainer && pickFlavors.length > 0 && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {['Copo', 'Jarra'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setModalContainer(opt)}
+                      className={`py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                        modalContainer === opt
+                          ? 'bg-[#3A2218] text-[#F4B942] border-[#3A2218]'
+                          : 'bg-stone-50 text-stone-700 border-stone-300'
+                      }`}
+                    >
+                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2 max-h-64 overflow-y-auto">
+                {pickFlavors.length > 0 ? (
+                  pickFlavors.map((flv) => (
+                    <button
+                      key={flv.name}
+                      type="button"
+                      onClick={() => {
+                        addItem(
+                          flavorPickProd,
+                          1,
+                          formatJuiceVariant(flv.name, pickHasContainer ? modalContainer : '')
+                        );
+                        setFlavorPickProd(null);
+                      }}
+                      className={`py-2.5 px-3 rounded-xl border text-left font-bold text-sm flex items-center justify-between cursor-pointer ${
+                        flv.available
+                          ? 'border-[#E5D3BE] hover:bg-[#FFF4E4] hover:border-[#F28C28] text-[#3A2218]'
+                          : 'border-amber-200 bg-amber-50/60 text-amber-900 hover:bg-amber-100'
+                      }`}
+                    >
+                      <span>{flv.name}</span>
+                      {!flv.available && (
+                        <span className="text-[10px] font-extrabold text-amber-800">
+                          Verificar disp.
+                        </span>
+                      )}
+                    </button>
+                  ))
+                ) : (
+                  ['Copo', 'Jarra'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        addItem(flavorPickProd, 1, opt);
+                        setFlavorPickProd(null);
+                      }}
+                      className="py-2.5 px-3 rounded-xl border border-[#E5D3BE] hover:bg-[#FFF4E4] hover:border-[#F28C28] text-left font-bold text-sm cursor-pointer"
+                    >
+                      {opt === 'Copo' ? '🥤 Copo' : '🫗 Jarra'}
+                    </button>
+                  ))
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setFlavorPickProd(null)}
+                className="w-full py-2 text-xs font-bold text-[#7A5948] cursor-pointer"
+              >
+                Cancelar
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setFlavorPickProd(null)}
-              className="w-full py-2 text-xs font-bold text-[#7A5948] cursor-pointer"
-            >
-              Cancelar
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

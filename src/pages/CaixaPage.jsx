@@ -1501,6 +1501,8 @@ export default function CaixaPage() {
         session={cashSession}
         onSessionChange={setCashSession}
         orders={activeSessionOrders}
+        products={products}
+        onRefreshProducts={loadAll}
         settings={settings}
         onOpenRegister={handleOpenRegister}
         onUpdateRegister={handleUpdateRegister}
