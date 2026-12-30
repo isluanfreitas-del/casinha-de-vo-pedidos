@@ -669,6 +669,66 @@ export async function applyOrderAdjustment(orderId, { discount = 0, fee = 0, not
   return data;
 }
 
+export async function syncOrderPricing(
+  orderId,
+  { items, subtotal, discountTotal, total, isPromoApplied, note = '', eventLabel = '' }
+) {
+  const nowIso = new Date().toISOString();
+  const safeSubtotal = Math.max(0, Number(subtotal) || 0);
+  const safeTotal = Math.max(0, Number(total) || 0);
+  const safeDiscount = Math.max(0, Number(discountTotal) || 0);
+
+  if (!isSupabaseConfigured) {
+    const db = loadDemoDb();
+    const order = db.orders.find((o) => o.id === orderId);
+    if (!order) return null;
+    if (Array.isArray(items) && items.length > 0) order.items = items;
+    order.subtotal = safeSubtotal;
+    order.discount_total = safeDiscount;
+    order.total = safeTotal;
+    if (typeof isPromoApplied === 'boolean') order.is_promo_applied = isPromoApplied;
+    if (note) order.notes = order.notes ? `${order.notes} | ${note}` : note;
+    order.updated_at = nowIso;
+    if (eventLabel) {
+      order.events = [...(order.events || []), { at: nowIso, type: 'pricing_sync', label: eventLabel }];
+    }
+    saveDemoDb(db);
+    return order;
+  }
+
+  const { data: cur, error: fetchErr } = await supabase
+    .from('orders')
+    .select('notes, events')
+    .eq('id', orderId)
+    .single();
+  if (fetchErr || !cur) return null;
+
+  const nextNotes = note ? (cur.notes ? `${cur.notes} | ${note}` : note) : cur.notes;
+  const events = eventLabel
+    ? [...(cur.events || []), { at: nowIso, type: 'pricing_sync', label: eventLabel }]
+    : cur.events || [];
+
+  const patch = {
+    subtotal: Number(safeSubtotal.toFixed(2)),
+    discount_total: Number(safeDiscount.toFixed(2)),
+    total: Number(safeTotal.toFixed(2)),
+    notes: nextNotes,
+    events,
+    updated_at: nowIso,
+  };
+  if (Array.isArray(items) && items.length > 0) patch.items = items;
+  if (typeof isPromoApplied === 'boolean') patch.is_promo_applied = isPromoApplied;
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update(patch)
+    .eq('id', orderId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 // Sessão de Abertura/Fechamento do Caixa do Dia (estilo Consumer)
 const CASH_SESSION_PREFIX = 'casinha_de_vo_cash_session_';
 
@@ -846,22 +906,41 @@ export function parseProductMeta(product) {
   const minMatch = rawDesc.match(/\[MIN:(\d+)\]/i);
   const minStock = minMatch ? Math.max(0, parseInt(minMatch[1], 10)) : 3;
   const hasCustomMin = Boolean(minMatch);
+  const flashMatch = rawDesc.match(/\[FLASH:([0-9]+(?:\.[0-9]+)?):(\d+)\]/i);
+  const flashPrice = flashMatch ? Number(flashMatch[1]) : null;
+  const flashExpiresAt = flashMatch ? Number(flashMatch[2]) : null;
   const cleanDescription = rawDesc
     .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
     .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
     .replace(/\s*\[MIN:\d+\]\s*/gi, ' ')
+    .replace(/\s*\[FLASH:[0-9.]+:\d+\]\s*/gi, ' ')
     .trim();
-  return { balcaoOnly, cloudCode, minStock, hasCustomMin, cleanDescription };
+  return {
+    balcaoOnly,
+    cloudCode,
+    minStock,
+    hasCustomMin,
+    flashPrice,
+    flashExpiresAt,
+    cleanDescription,
+  };
 }
 
 export function encodeProductDescription(
   cleanDesc,
-  { balcaoOnly = false, code = '', minStock = null } = {}
+  {
+    balcaoOnly = false,
+    code = '',
+    minStock = null,
+    flashPrice = null,
+    flashExpiresAt = null,
+  } = {}
 ) {
   const base = String(cleanDesc || '')
     .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
     .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
     .replace(/\s*\[MIN:\d+\]\s*/gi, ' ')
+    .replace(/\s*\[FLASH:[0-9.]+:\d+\]\s*/gi, ' ')
     .trim();
   const tags = [];
   if (balcaoOnly) tags.push('[SO_BALCAO]');
@@ -870,7 +949,97 @@ export function encodeProductDescription(
     const num = Math.max(0, parseInt(minStock, 10) || 0);
     tags.push(`[MIN:${num}]`);
   }
+  if (
+    flashPrice !== null &&
+    flashPrice !== undefined &&
+    Number.isFinite(Number(flashPrice)) &&
+    Number(flashPrice) > 0 &&
+    flashExpiresAt &&
+    Number(flashExpiresAt) > 0
+  ) {
+    tags.push(`[FLASH:${Number(flashPrice).toFixed(2)}:${Math.floor(Number(flashExpiresAt))}]`);
+  }
   return [base, ...tags].filter(Boolean).join(' ').trim();
+}
+
+export function getActiveFlashPromo(product, nowMs = Date.now()) {
+  if (!product) return null;
+  const meta = parseProductMeta(product);
+  if (
+    meta.flashPrice !== null &&
+    meta.flashPrice > 0 &&
+    meta.flashExpiresAt &&
+    meta.flashExpiresAt > nowMs
+  ) {
+    return {
+      price: meta.flashPrice,
+      expiresAt: meta.flashExpiresAt,
+      secondsRemaining: Math.max(0, Math.floor((meta.flashExpiresAt - nowMs) / 1000)),
+    };
+  }
+  return null;
+}
+
+export function getProductEffectivePrice(
+  product,
+  { priceMode = 'promo', allowFlash = true, nowMs = Date.now() } = {}
+) {
+  const normalPrice = Number(product?.normal_price) || 0;
+  const promoPrice = Number(product?.promo_price) || normalPrice;
+  const flash = allowFlash ? getActiveFlashPromo(product, nowMs) : null;
+
+  if (flash && priceMode !== 'original') {
+    const pct = normalPrice > 0 ? Math.max(0, Math.round(((normalPrice - flash.price) / normalPrice) * 100)) : 0;
+    return {
+      unitPrice: flash.price,
+      normalPrice,
+      promoPrice,
+      flash,
+      isFlash: true,
+      isDiscounted: flash.price < normalPrice,
+      discountPct: pct,
+    };
+  }
+
+  const useDiscount = priceMode === 'promo';
+  const unitPrice = useDiscount ? promoPrice : normalPrice;
+  const pct = normalPrice > 0 ? Math.max(0, Math.round(((normalPrice - unitPrice) / normalPrice) * 100)) : 0;
+
+  return {
+    unitPrice,
+    normalPrice,
+    promoPrice,
+    flash,
+    isFlash: false,
+    isDiscounted: unitPrice < normalPrice,
+    discountPct: pct,
+  };
+}
+
+export async function setProductFlashPromo(product, { flashPrice, expiresAtMs }, customCodesMap = null) {
+  const meta = parseProductMeta(product);
+  const code = getProductCode(product, customCodesMap);
+  const nextDesc = encodeProductDescription(meta.cleanDescription, {
+    balcaoOnly: meta.balcaoOnly,
+    code,
+    minStock: meta.hasCustomMin ? meta.minStock : null,
+    flashPrice,
+    flashExpiresAt: expiresAtMs,
+  });
+  return quickUpdateProduct(product.id, { description: nextDesc });
+}
+
+export async function clearProductFlashPromo(product, customCodesMap = null) {
+  const meta = parseProductMeta(product);
+  const code = getProductCode(product, customCodesMap);
+  const nextDesc = encodeProductDescription(meta.cleanDescription, {
+    balcaoOnly: meta.balcaoOnly,
+    code,
+    minStock: meta.hasCustomMin ? meta.minStock : null,
+    flashPrice: null,
+    flashExpiresAt: null,
+  });
+  return quickUpdateProduct(product.id, { description: nextDesc });
 }
 
 export function getProductCode(product, customMap = null) {

@@ -15,15 +15,19 @@ import {
   MapPin,
   CupSoda,
   GlassWater,
+  Zap,
 } from 'lucide-react';
 import {
   fetchStoreBundle,
   createOrderAtomic,
   formatJuiceVariant,
+  getActiveFlashPromo,
+  getProductEffectivePrice,
   hasContainerChoice,
   parseProductFlavors,
   parseProductMeta,
   subscribeRealtime,
+  syncOrderPricing,
 } from '../lib/store';
 import ProductAvatar from '../components/ProductAvatar';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -217,24 +221,29 @@ export default function MenuPage() {
   }
 
   const cartItemsDetailed = useMemo(() => {
+    const nowMs = now.getTime();
     return Object.entries(cart)
       .map(([key, entry]) => {
         const prod = productMap[entry.productId];
         if (!prod) return null;
-        const normalPrice = Number(prod.normal_price);
-        const unitPrice = promo.active ? Number(prod.promo_price) : normalPrice;
+        const pricing = getProductEffectivePrice(prod, {
+          priceMode: promo.active ? 'promo' : 'original',
+          allowFlash: true,
+          nowMs,
+        });
         return {
           key,
           ...entry,
           product: prod,
-          normalPrice,
-          unitPrice,
-          lineTotal: unitPrice * entry.qty,
-          lineSavings: Math.max(0, (normalPrice - unitPrice) * entry.qty),
+          normalPrice: pricing.normalPrice,
+          unitPrice: pricing.unitPrice,
+          isFlash: pricing.isFlash,
+          lineTotal: pricing.unitPrice * entry.qty,
+          lineSavings: Math.max(0, (pricing.normalPrice - pricing.unitPrice) * entry.qty),
         };
       })
       .filter(Boolean);
-  }, [cart, productMap, promo.active]);
+  }, [cart, productMap, promo.active, now]);
 
   const cartCount = useMemo(
     () => cartItemsDetailed.reduce((sum, i) => sum + i.qty, 0),
@@ -300,7 +309,7 @@ export default function MenuPage() {
         })
       );
 
-      const order = await createOrderAtomic({
+      let order = await createOrderAtomic({
         idempotencyKey,
         customerName: customerName.trim(),
         customerWhatsapp: customerWhatsapp.trim(),
@@ -313,6 +322,37 @@ export default function MenuPage() {
           qty: i.qty,
         })),
       });
+
+      // Se houver Promoção Relâmpago ativa no carrinho, sincroniza o valor exato no pedido e QR Pix!
+      if (
+        cartItemsDetailed.some((i) => i.isFlash) &&
+        Math.abs(Number(order.total) - cartTotal) > 0.009
+      ) {
+        const syncedItems = cartItemsDetailed.map((i) => ({
+          product_id: i.productId,
+          name: i.product.name,
+          emoji: i.product.emoji,
+          category: i.product.category,
+          flavor: i.flavor || '',
+          qty: i.qty,
+          normal_price: i.normalPrice,
+          unit_price: i.unitPrice,
+          line_total: Number(i.lineTotal.toFixed(2)),
+          prep_station: i.product.prep_station,
+          stock_mode: i.product.stock_mode,
+          stock_pool_id: i.product.stock_pool_id,
+        }));
+        const originalSub = cartItemsDetailed.reduce((s, i) => s + i.normalPrice * i.qty, 0);
+        const synced = await syncOrderPricing(order.id, {
+          items: syncedItems,
+          subtotal: originalSub,
+          discountTotal: Math.max(0, originalSub - cartTotal),
+          total: cartTotal,
+          isPromoApplied: true,
+          eventLabel: 'Preço de Promoção Relâmpago aplicado ao pedido online',
+        });
+        if (synced) order = synced;
+      }
 
       localStorage.setItem(
         LAST_ORDER_KEY,
@@ -508,6 +548,106 @@ export default function MenuPage() {
 
       {/* Lista de Produtos por Categoria */}
       <main className="max-w-2xl mx-auto px-4 pt-5 space-y-7">
+        {/* BLOCO DESTAQUE: PROMOÇÃO RELÂMPAGO ATIVA */}
+        {(() => {
+          const nowMs = now.getTime();
+          const flashEntries = activeProducts
+            .map((p) => {
+              const flash = getActiveFlashPromo(p, nowMs);
+              if (!flash) return null;
+              return { prod: p, flash };
+            })
+            .filter(Boolean);
+          if (!flashEntries.length) return null;
+          const soonestSec = Math.min(...flashEntries.map((e) => e.flash.secondsRemaining));
+
+          return (
+            <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 border border-amber-400/45 p-4 text-white shadow-xl space-y-3 animate-fade-up">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center">
+                    <Zap className="w-4 h-4 fill-current" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold tracking-tight text-white">
+                      Promoção Relâmpago
+                    </h2>
+                    <p className="text-[11px] text-slate-300">
+                      Ofertas especiais por tempo limitado neste turno
+                    </p>
+                  </div>
+                </div>
+                <div className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-300/40 text-amber-200 font-mono text-xs font-bold px-2.5 py-1 rounded-lg tabular-nums">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{formatCountdownLong(soonestSec)}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5">
+                {flashEntries.map(({ prod, flash }) => {
+                  const avail = getAvailableStock(prod);
+                  const soldOut = avail <= 0;
+                  const qtyInCart = productUsedInCart[prod.id] || 0;
+                  const parsedFlavors = parseProductFlavors(prod);
+                  const hasChoices = parsedFlavors.length > 0 || hasContainerChoice(prod);
+                  const normalPrice = Number(prod.normal_price);
+                  const pct =
+                    normalPrice > 0
+                      ? Math.max(0, Math.round(((normalPrice - flash.price) / normalPrice) * 100))
+                      : 0;
+                  return (
+                    <div
+                      key={`flash-${prod.id}`}
+                      className="rounded-2xl bg-white/10 border border-white/15 p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <ProductAvatar product={prod} size="md" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-white truncate">{prod.name}</p>
+                          <div className="flex items-baseline gap-2 mt-0.5 tabular-nums">
+                            {normalPrice > flash.price && (
+                              <span className="text-xs text-slate-400 line-through font-mono">
+                                {formatBRL(normalPrice)}
+                              </span>
+                            )}
+                            <span className="font-mono text-base font-bold text-amber-300">
+                              {formatBRL(flash.price)}
+                            </span>
+                            {pct > 0 && (
+                              <span className="text-[10px] font-bold bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded">
+                                -{pct}%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={soldOut || isBlocked || !canAddMore(prod)}
+                        onClick={() => handleAddClick(prod)}
+                        className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>
+                          {soldOut
+                            ? 'Esgotado'
+                            : hasChoices
+                            ? qtyInCart > 0
+                              ? `Alterar (${qtyInCart})`
+                              : 'Escolher'
+                            : qtyInCart > 0
+                            ? `Adicionar (${qtyInCart})`
+                            : 'Aproveitar'}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
+
         {groupedByCategory.map(({ category, items }) => {
           const sharedPoolId = items.find((i) => i.stock_mode === 'shared')?.stock_pool_id;
           const sharedPool = sharedPoolId ? poolMap[sharedPoolId] : null;
@@ -543,10 +683,14 @@ export default function MenuPage() {
                   const avail = getAvailableStock(prod);
                   const soldOut = avail <= 0;
                   const qtyInCart = productUsedInCart[prod.id] || 0;
-                  const normalPrice = Number(prod.normal_price);
-                  const promoPrice = Number(prod.promo_price);
-                  const hasDiscount = promo.active && promoPrice < normalPrice;
-                  const displayPrice = promo.active ? promoPrice : normalPrice;
+                  const pricing = getProductEffectivePrice(prod, {
+                    priceMode: promo.active ? 'promo' : 'original',
+                    allowFlash: true,
+                    nowMs: now.getTime(),
+                  });
+                  const normalPrice = pricing.normalPrice;
+                  const hasDiscount = pricing.isDiscounted;
+                  const displayPrice = pricing.unitPrice;
                   const parsedFlavors = parseProductFlavors(prod);
                   const availableFlavors = parsedFlavors.filter((f) => f.available);
                   const hasContainer = hasContainerChoice(prod);
@@ -597,11 +741,16 @@ export default function MenuPage() {
                             <span className="font-mono text-base font-bold text-[#9B2B1B]">
                               {formatBRL(displayPrice)}
                             </span>
-                            {hasDiscount && (
+                            {pricing.isFlash ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded">
+                                <Zap className="w-2.5 h-2.5 fill-current" />
+                                Relâmpago {pricing.discountPct > 0 ? `-${pricing.discountPct}%` : ''}
+                              </span>
+                            ) : hasDiscount ? (
                               <span className="text-[10px] font-bold uppercase tracking-wide bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded">
                                 Até {promo.cutoffLabel}
                               </span>
-                            )}
+                            ) : null}
                           </div>
 
                           {/* Indicador de Estoque */}

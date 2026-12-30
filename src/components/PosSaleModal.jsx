@@ -22,19 +22,22 @@ import {
   CupSoda,
   GlassWater,
   AlertTriangle,
+  Zap,
+  Tag,
 } from 'lucide-react';
 import {
-  applyOrderAdjustment,
   clearHeldOrders,
   createOrderAtomic,
   formatJuiceVariant,
   getHeldOrders,
   getProductCode,
   getProductCodesMap,
+  getProductEffectivePrice,
   hasContainerChoice,
   parseProductFlavors,
   removeHeldOrder,
   saveHeldOrder,
+  syncOrderPricing,
 } from '../lib/store';
 import { formatBRL, formatTimeBR, getPromoStatus } from '../lib/format';
 import ProductAvatar from './ProductAvatar';
@@ -89,9 +92,12 @@ export default function PosSaleModal({
   const [flavorPickProd, setFlavorPickProd] = useState(null);
   const [openedAt] = useState(() => new Date().toISOString());
   const [codesMap, setCodesMap] = useState(() => getProductCodesMap());
+  const [priceMode, setPriceMode] = useState('promo'); // 'original' | 'promo'
 
   const codeInputRef = useRef(null);
   const cashInputRef = useRef(null);
+
+  const promo = useMemo(() => getPromoStatus(settings), [settings, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,6 +109,7 @@ export default function PosSaleModal({
     setHeldOrders(currentHeld);
     onHeldChange?.(currentHeld.length);
     setViewMode(initialView === 'held' ? 'held' : 'consumer');
+    setPriceMode(getPromoStatus(settings).active ? 'promo' : 'original');
     setCodeQuery('');
     setQuickQty(1);
     setQuickFlavor('');
@@ -119,7 +126,6 @@ export default function PosSaleModal({
     };
   }, [open, initialView]);
 
-  const promo = useMemo(() => getPromoStatus(settings), [settings, open]);
   const activeProducts = useMemo(() => products.filter((p) => p.is_active), [products]);
   const categories = useMemo(() => {
     const cats = [];
@@ -166,7 +172,9 @@ export default function PosSaleModal({
         .map(([key, entry]) => {
           const p = prodMap[entry.productId];
           if (!p) return null;
-          const unitPrice = promo.active ? Number(p.promo_price) : Number(p.normal_price);
+          const pricing = getProductEffectivePrice(p, { priceMode, allowFlash: true });
+          const unitPrice = pricing.unitPrice;
+          const normalPrice = pricing.normalPrice;
           const rawLineTotal = unitPrice * entry.qty;
           const itemDiscount = Math.min(rawLineTotal, Math.max(0, Number(itemDiscounts[key]) || 0));
           const finalLineTotal = Math.max(0, rawLineTotal - itemDiscount);
@@ -175,14 +183,16 @@ export default function PosSaleModal({
             ...entry,
             code: getProductCode(p, codesMap),
             product: p,
+            normalPrice,
             unitPrice,
+            isFlash: pricing.isFlash,
             rawLineTotal,
             itemDiscount,
             lineTotal: finalLineTotal,
           };
         })
         .filter(Boolean),
-    [cart, prodMap, promo.active, codesMap, itemDiscounts]
+    [cart, prodMap, priceMode, codesMap, itemDiscounts]
   );
 
   const rawItemsSubtotal = useMemo(
@@ -488,8 +498,19 @@ export default function PosSaleModal({
         })),
       });
 
-      if (totalDiscountAll > 0 || appliedFee > 0) {
+      const needsPricingSync =
+        Math.abs(Number(order.total) - total) > 0.009 ||
+        totalDiscountAll > 0 ||
+        appliedFee > 0 ||
+        cartItems.some((i) => i.isFlash) ||
+        (priceMode === 'original') === promo.active;
+
+      if (needsPricingSync) {
         const adjParts = [];
+        adjParts.push(
+          priceMode === 'original' ? 'Tabela: Preço Original' : 'Tabela: Preço c/ Desconto'
+        );
+        if (cartItems.some((i) => i.isFlash)) adjParts.push('Item Relâmpago aplicado');
         const discItems = cartItems.filter((i) => i.itemDiscount > 0);
         if (discItems.length > 0) {
           adjParts.push(
@@ -502,10 +523,32 @@ export default function PosSaleModal({
           adjParts.push(`Desc. conta: -${formatBRL(orderLevelDiscount)}`);
         }
         if (appliedFee > 0) adjParts.push(`Taxa: +${formatBRL(appliedFee)}`);
-        const adjusted = await applyOrderAdjustment(order.id, {
-          discount: totalDiscountAll,
-          fee: appliedFee,
-          note: adjParts.join(' • '),
+
+        const syncedItems = cartItems.map((i) => ({
+          product_id: i.productId,
+          name: i.product.name,
+          emoji: i.product.emoji,
+          category: i.product.category,
+          flavor: i.flavor || '',
+          qty: i.qty,
+          normal_price: i.normalPrice,
+          unit_price: Number((i.lineTotal / Math.max(1, i.qty)).toFixed(2)),
+          line_total: Number(i.lineTotal.toFixed(2)),
+          prep_station: i.product.prep_station,
+          stock_mode: i.product.stock_mode,
+          stock_pool_id: i.product.stock_pool_id,
+        }));
+        const originalSubtotal = cartItems.reduce((s, i) => s + i.normalPrice * i.qty, 0);
+        const computedDiscount = Math.max(0, originalSubtotal - total + appliedFee);
+
+        const adjusted = await syncOrderPricing(order.id, {
+          items: syncedItems,
+          subtotal: originalSubtotal,
+          discountTotal: computedDiscount,
+          total,
+          isPromoApplied: priceMode === 'promo',
+          note: totalDiscountAll > 0 || appliedFee > 0 ? adjParts.join(' • ') : '',
+          eventLabel: `Faturado no PDV (${adjParts.join(' • ')})`,
         });
         if (adjusted) order = adjusted;
       }
@@ -658,8 +701,8 @@ export default function PosSaleModal({
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overflow-hidden overscroll-none">
       <div className="bg-white w-full max-w-5xl h-[92vh] max-h-[760px] rounded-2xl shadow-2xl border border-[#D8C5B0] flex flex-col overflow-hidden animate-fade-up">
-        {/* Barra de título estilo Consumer + acesso rápido à aba Em Espera */}
-        <div className="px-4 py-2.5 bg-[#2B2B2B] text-white flex items-center justify-between gap-2 shrink-0">
+        {/* Barra de título + Seletor Preço Original vs Com Desconto + Em Espera */}
+        <div className="px-4 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-3 text-sm font-bold">
             <span>
               {viewMode === 'payment'
@@ -668,9 +711,33 @@ export default function PosSaleModal({
                 ? 'Pedidos em Espera (Standby)'
                 : 'Pedido no Caixa'}
             </span>
-            <span className="text-[11px] font-normal text-stone-300 hidden sm:inline">
-              • {promo.active ? 'Preço promocional ativo' : 'Preço normal'}
-            </span>
+
+            {/* Escolha na hora do faturamento: Preço Original vs Preço com Desconto */}
+            <div className="inline-flex items-center bg-white/10 p-0.5 rounded-lg border border-white/15">
+              <button
+                type="button"
+                onClick={() => setPriceMode('original')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition ${
+                  priceMode === 'original'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Preço Original
+              </button>
+              <button
+                type="button"
+                onClick={() => setPriceMode('promo')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition ${
+                  priceMode === 'promo'
+                    ? 'bg-emerald-500 text-white shadow-2xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Tag className="w-3 h-3" />
+                <span>Com Desconto</span>
+              </button>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1195,9 +1262,8 @@ export default function PosSaleModal({
                       {searchResult.exact ? (
                         (() => {
                           const prod = searchResult.exact;
-                          const price = promo.active
-                            ? Number(prod.promo_price)
-                            : Number(prod.normal_price);
+                          const pricing = getProductEffectivePrice(prod, { priceMode, allowFlash: true });
+                          const price = pricing.unitPrice;
                           const rem = getRemainingForCart(prod);
                           const code = getProductCode(prod, codesMap);
                           return (
@@ -1312,9 +1378,8 @@ export default function PosSaleModal({
                       ) : searchResult.matches.length > 0 ? (
                         <div className="divide-y divide-stone-100 max-h-64 overflow-y-auto">
                           {searchResult.matches.map((prod) => {
-                            const price = promo.active
-                              ? Number(prod.promo_price)
-                              : Number(prod.normal_price);
+                            const pricing = getProductEffectivePrice(prod, { priceMode, allowFlash: true });
+                            const price = pricing.unitPrice;
                             const code = getProductCode(prod, codesMap);
                             return (
                               <button
@@ -1514,6 +1579,11 @@ export default function PosSaleModal({
                                     {item.product.name}
                                     {item.flavor ? ` (${item.flavor})` : ''}
                                   </span>
+                                  {item.isFlash && (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded">
+                                      <Zap className="w-2.5 h-2.5" /> Relâmpago
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-xs text-stone-500 mt-0.5">
                                   {formatBRL(item.unitPrice)} un.
@@ -1606,7 +1676,8 @@ export default function PosSaleModal({
                       {filteredBrowse.map((p) => {
                         const stock = getStock(p);
                         const disabled = stock <= 0 || !canAdd(p, 1);
-                        const price = promo.active ? Number(p.promo_price) : Number(p.normal_price);
+                        const pricing = getProductEffectivePrice(p, { priceMode, allowFlash: true });
+                        const price = pricing.unitPrice;
                         const inCart = prodUsed[p.id] || 0;
                         const code = getProductCode(p, codesMap);
                         return (

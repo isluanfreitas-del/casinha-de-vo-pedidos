@@ -36,6 +36,7 @@ import {
   Play,
   UtensilsCrossed,
   CupSoda,
+  Zap,
 } from 'lucide-react';
 import {
   archiveClosedRegister,
@@ -43,6 +44,7 @@ import {
   confirmOrderPayment,
   fetchStoreBundle,
   fetchTodayOrders,
+  getActiveFlashPromo,
   getCaixaLocalPrefs,
   getClosedRegistersHistory,
   getHeldOrders,
@@ -83,6 +85,7 @@ import PosSaleModal from '../components/PosSaleModal';
 import StockManagerTab from '../components/StockManagerTab';
 import CashClosingTab from '../components/CashClosingTab';
 import CashRegisterModal from '../components/CashRegisterModal';
+import FlashPromoModal from '../components/FlashPromoModal';
 
 const AUTH_SESSION_KEY = 'casinha_de_vo_caixa_unlocked_v1';
 
@@ -159,6 +162,7 @@ export default function CaixaPage() {
   const [cashSession, setCashSession] = useState(() => getTodayCashSession());
   const [closedRegisters, setClosedRegisters] = useState(() => getClosedRegistersHistory());
   const [cashModalOpen, setCashModalOpen] = useState(false);
+  const [flashModalOpen, setFlashModalOpen] = useState(false);
   const [printJob, setPrintJob] = useState(null); // { order, isReprint }
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedKitchenLink, setCopiedKitchenLink] = useState(false);
@@ -559,6 +563,11 @@ export default function CaixaPage() {
     return orders.filter((o) => new Date(o.created_at).getTime() > cutoff);
   }, [orders, cashSession?.isOpen, cashSession?.lastClosedAt]);
 
+  const activeFlashCount = useMemo(
+    () => products.filter((p) => Boolean(getActiveFlashPromo(p, nowMs))).length,
+    [products, nowMs]
+  );
+
   const confirmedRevenue = useMemo(() => {
     return activeSessionOrders
       .filter((o) => ['preparing', 'ready', 'delivered'].includes(o.status))
@@ -844,6 +853,22 @@ export default function CaixaPage() {
                   <span>Em Espera ({heldCount})</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setFlashModalOpen(true)}
+                className={`px-3 py-2 rounded-xl font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition border ${
+                  activeFlashCount > 0
+                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300 shadow-sm'
+                    : 'bg-white/10 hover:bg-white/15 text-slate-100 border-white/10'
+                }`}
+                title="Criar ou editar Promoções Relâmpago com tempo limitado"
+              >
+                <Zap className="w-4 h-4" />
+                <span>
+                  {activeFlashCount > 0 ? `Relâmpago (${activeFlashCount})` : 'Relâmpago'}
+                </span>
+              </button>
 
               <button
                 type="button"
@@ -1480,7 +1505,12 @@ export default function CaixaPage() {
           )}
 
           {activeTab === 'estoque' && !focusMode && (
-            <StockManagerTab products={products} pools={pools} onRefresh={loadAll} />
+            <StockManagerTab
+              products={products}
+              pools={pools}
+              onRefresh={loadAll}
+              onOpenFlashPromo={() => setFlashModalOpen(true)}
+            />
           )}
 
           {activeTab === 'fechamento' && !focusMode && (
@@ -1531,6 +1561,14 @@ export default function CaixaPage() {
           <span><kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-700 shadow-2xs">Esc</kbd> Voltar</span>
         </footer>
       </div>
+
+      {/* Modal Promoções Relâmpago */}
+      <FlashPromoModal
+        open={flashModalOpen}
+        onClose={() => setFlashModalOpen(false)}
+        products={products}
+        onRefresh={loadAll}
+      />
 
       {/* Modal Abrir / Fechar Caixa */}
       <CashRegisterModal
