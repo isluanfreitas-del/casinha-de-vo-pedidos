@@ -49,6 +49,7 @@ import {
   getClosedRegistersHistory,
   getFlashPromoQueue,
   getHeldOrders,
+  getNextCashRegisterId,
   getNotifiedOrdersMap,
   getProductCodesMap,
   getTodayCashSession,
@@ -682,6 +683,15 @@ export default function CaixaPage() {
       setCashModalOpen(true);
       return;
     }
+    if (!settings.orders_paused) {
+      if (
+        !window.confirm(
+          'Deseja realmente PAUSAR temporariamente o recebimento de novos pedidos online?'
+        )
+      ) {
+        return;
+      }
+    }
     await updateStoreSettings({ orders_paused: !settings.orders_paused });
     await loadAll();
   }
@@ -695,6 +705,15 @@ export default function CaixaPage() {
       );
       setCashModalOpen(true);
       return;
+    }
+    if (settings.is_open) {
+      if (
+        !window.confirm(
+          'Deseja realmente FECHAR a loja online agora? Novos clientes não conseguirão fazer pedidos até você abrir novamente.'
+        )
+      ) {
+        return;
+      }
     }
     await updateStoreSettings({ is_open: !settings.is_open });
     await loadAll();
@@ -726,6 +745,7 @@ export default function CaixaPage() {
     includePriorTodaySales = true,
   }) {
     const updated = saveTodayCashSession({
+      registerId: getNextCashRegisterId(),
       isOpen: true,
       openingCash,
       openingNote,
@@ -751,12 +771,17 @@ export default function CaixaPage() {
   }
 
   async function handleCloseRegister(snapshot = null) {
-    if (snapshot && (snapshot.confirmedCount > 0 || snapshot.openingCash > 0 || (snapshot.movements?.length || 0) > 0)) {
-      const nextHist = archiveClosedRegister(snapshot);
+    const nowIso = new Date().toISOString();
+    if (snapshot) {
+      const nextHist = archiveClosedRegister({
+        ...snapshot,
+        registerId: snapshot.registerId || cashSession?.registerId || getNextCashRegisterId(),
+        closedAt: snapshot.closedAt || nowIso,
+      });
       setClosedRegisters(nextHist);
     }
-    const nowIso = new Date().toISOString();
     const updated = saveTodayCashSession({
+      registerId: null,
       isOpen: false,
       openingCash: 0,
       openingNote: '',
@@ -774,6 +799,16 @@ export default function CaixaPage() {
 
   async function handleChangeOrderPayment(order, newMethod) {
     if (!order || order.payment_method === newMethod || actionBusy) return;
+    const names = { dinheiro: 'DINHEIRO', pix: 'PIX', debito: 'DÉBITO', credito: 'CRÉDITO' };
+    if (
+      !window.confirm(
+        `Deseja realmente alterar a forma de pagamento do pedido ${formatOrderNumber(
+          order.order_number
+        )} para ${names[newMethod] || newMethod}?`
+      )
+    ) {
+      return;
+    }
     setActionBusy(true);
     try {
       await updateOrderPaymentMethod(order.id, newMethod);
@@ -1268,6 +1303,7 @@ export default function CaixaPage() {
                 <button
                   type="button"
                   onClick={async () => {
+                    if (!window.confirm('Deseja realmente fechar a loja online agora?')) return;
                     await updateStoreSettings({ is_open: false });
                     await loadAll();
                   }}
@@ -1831,6 +1867,7 @@ export default function CaixaPage() {
               onCaixaPrefsChange={handleUpdateCaixaPrefs}
               onRefresh={loadAll}
               onPrintClosing={(report) => setPrintJob({ closingReport: report })}
+              onReprintOrder={(o) => triggerPrint(o, true)}
               onTestPrint={() =>
                 triggerPrint(
                   {
@@ -1889,6 +1926,7 @@ export default function CaixaPage() {
         onOpenRegister={handleOpenRegister}
         onUpdateRegister={handleUpdateRegister}
         onCloseRegister={handleCloseRegister}
+        onPrintClosing={(report) => setPrintJob({ closingReport: report })}
         onGoToClosing={() => {
           setFocusMode(false);
           setActiveTab('fechamento');

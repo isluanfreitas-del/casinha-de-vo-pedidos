@@ -204,6 +204,27 @@ export async function fetchTodayOrders() {
   return data || [];
 }
 
+export async function fetchOrdersByDateRange(startDateStr, endDateStr) {
+  if (!isSupabaseConfigured) {
+    const db = loadDemoDb();
+    releaseExpiredDemo(db);
+    return db.orders
+      .filter((o) => o.session_date >= startDateStr && o.session_date <= endDateStr)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .gte('session_date', startDateStr)
+    .lte('session_date', endDateStr)
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (error) throw error;
+  return data || [];
+}
+
 export async function fetchOrderByToken(orderId, clientToken) {
   if (!isSupabaseConfigured) {
     const db = loadDemoDb();
@@ -729,8 +750,21 @@ export async function syncOrderPricing(
   return data;
 }
 
-// Sessão de Abertura/Fechamento do Caixa do Dia (estilo Consumer)
+// Sessão de Abertura/Fechamento do Caixa do Dia
 const CASH_SESSION_PREFIX = 'casinha_de_vo_cash_session_';
+const CASH_SEQ_KEY = 'casinha_de_vo_cash_seq_v1';
+
+export function getNextCashRegisterId() {
+  try {
+    const raw = localStorage.getItem(CASH_SEQ_KEY);
+    const cur = raw ? parseInt(raw, 10) : 1000;
+    const next = Number.isFinite(cur) && cur >= 1000 ? cur + 1 : 1001;
+    localStorage.setItem(CASH_SEQ_KEY, String(next));
+    return next;
+  } catch {
+    return 1001;
+  }
+}
 
 export function getTodayCashSession() {
   const { dateStr } = getBahiaParts();
@@ -741,6 +775,7 @@ export function getTodayCashSession() {
       const parsed = JSON.parse(raw);
       return {
         date: dateStr,
+        registerId: parsed.registerId || null,
         isOpen: false,
         openingCash: 0,
         openingNote: '',
@@ -757,6 +792,7 @@ export function getTodayCashSession() {
   }
   return {
     date: dateStr,
+    registerId: null,
     isOpen: false,
     openingCash: 0,
     openingNote: '',
@@ -782,12 +818,25 @@ export function getClosedRegistersHistory() {
 export function archiveClosedRegister(snapshot) {
   if (!snapshot) return getClosedRegistersHistory();
   const list = getClosedRegistersHistory();
+  const compactOrders = Array.isArray(snapshot.confirmedOrders)
+    ? snapshot.confirmedOrders.map((o) => ({
+        id: o.id,
+        order_number: o.order_number,
+        customer_name: o.customer_name,
+        origin: o.origin,
+        payment_method: o.payment_method,
+        total: Number(o.total) || 0,
+        created_at: o.created_at,
+      }))
+    : [];
   const entry = {
     id: `close-${Date.now()}`,
-    closedAt: new Date().toISOString(),
+    registerId: snapshot.registerId || getNextCashRegisterId(),
+    closedAt: snapshot.closedAt || new Date().toISOString(),
     ...snapshot,
+    confirmedOrders: compactOrders,
   };
-  const next = [entry, ...list].slice(0, 15);
+  const next = [entry, ...list].slice(0, 90);
   try {
     localStorage.setItem(CLOSED_REGISTERS_KEY, JSON.stringify(next));
   } catch {
@@ -906,6 +955,10 @@ export function parseProductMeta(product) {
   const minMatch = rawDesc.match(/\[MIN:(\d+)\]/i);
   const minStock = minMatch ? Math.max(0, parseInt(minMatch[1], 10)) : 3;
   const hasCustomMin = Boolean(minMatch);
+  const costMatch = rawDesc.match(/\[CUSTO:([0-9]+(?:\.[0-9]+)?)\]/i);
+  const costPrice = costMatch ? Number(costMatch[1]) : 0;
+  const unitMatch = rawDesc.match(/\[MED:([A-Za-z]+)\]/i);
+  const unit = unitMatch ? unitMatch[1].toLowerCase() : 'un';
   const flashMatch = rawDesc.match(/\[FLASH:([0-9]+(?:\.[0-9]+)?):(\d+)\]/i);
   const flashPrice = flashMatch ? Number(flashMatch[1]) : null;
   const flashExpiresAt = flashMatch ? Number(flashMatch[2]) : null;
@@ -913,6 +966,8 @@ export function parseProductMeta(product) {
     .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
     .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
     .replace(/\s*\[MIN:\d+\]\s*/gi, ' ')
+    .replace(/\s*\[CUSTO:[0-9.]+\]\s*/gi, ' ')
+    .replace(/\s*\[MED:[A-Za-z]+\]\s*/gi, ' ')
     .replace(/\s*\[FLASH:[0-9.]+:\d+\]\s*/gi, ' ')
     .trim();
   return {
@@ -920,6 +975,8 @@ export function parseProductMeta(product) {
     cloudCode,
     minStock,
     hasCustomMin,
+    costPrice,
+    unit,
     flashPrice,
     flashExpiresAt,
     cleanDescription,
@@ -932,6 +989,8 @@ export function encodeProductDescription(
     balcaoOnly = false,
     code = '',
     minStock = null,
+    costPrice = null,
+    unit = 'un',
     flashPrice = null,
     flashExpiresAt = null,
   } = {}
@@ -940,6 +999,8 @@ export function encodeProductDescription(
     .replace(/\s*\[SO_BALCAO\]\s*/gi, ' ')
     .replace(/\s*\[COD:[^\]]+\]\s*/gi, ' ')
     .replace(/\s*\[MIN:\d+\]\s*/gi, ' ')
+    .replace(/\s*\[CUSTO:[0-9.]+\]\s*/gi, ' ')
+    .replace(/\s*\[MED:[A-Za-z]+\]\s*/gi, ' ')
     .replace(/\s*\[FLASH:[0-9.]+:\d+\]\s*/gi, ' ')
     .trim();
   const tags = [];
@@ -948,6 +1009,13 @@ export function encodeProductDescription(
   if (minStock !== null && minStock !== undefined && minStock !== '' && Number(minStock) !== 3) {
     const num = Math.max(0, parseInt(minStock, 10) || 0);
     tags.push(`[MIN:${num}]`);
+  }
+  if (costPrice !== null && costPrice !== undefined && Number(costPrice) > 0) {
+    tags.push(`[CUSTO:${Number(costPrice).toFixed(2)}]`);
+  }
+  const cleanUnit = String(unit || 'un').trim().toLowerCase();
+  if (cleanUnit && cleanUnit !== 'un') {
+    tags.push(`[MED:${cleanUnit}]`);
   }
   if (
     flashPrice !== null &&
@@ -1023,6 +1091,8 @@ export async function setProductFlashPromo(product, { flashPrice, expiresAtMs },
     balcaoOnly: meta.balcaoOnly,
     code,
     minStock: meta.hasCustomMin ? meta.minStock : null,
+    costPrice: meta.costPrice > 0 ? meta.costPrice : null,
+    unit: meta.unit,
     flashPrice,
     flashExpiresAt: expiresAtMs,
   });
@@ -1036,6 +1106,8 @@ export async function clearProductFlashPromo(product, customCodesMap = null) {
     balcaoOnly: meta.balcaoOnly,
     code,
     minStock: meta.hasCustomMin ? meta.minStock : null,
+    costPrice: meta.costPrice > 0 ? meta.costPrice : null,
+    unit: meta.unit,
     flashPrice: null,
     flashExpiresAt: null,
   });

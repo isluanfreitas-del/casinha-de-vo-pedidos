@@ -24,8 +24,17 @@ import {
   Store,
   Smartphone,
   Info,
+  Trash2,
+  X,
+  Search,
+  Ban,
+  Calendar,
+  HelpCircle,
+  ChevronLeft,
 } from 'lucide-react';
 import {
+  cancelOrderAtomic,
+  fetchOrdersByDateRange,
   resetDailyCounter,
   saveTodayCashSession,
   updateOrderPaymentMethod,
@@ -36,7 +45,13 @@ import {
   listPortugueseVoices,
   setPreferredVoiceName,
 } from '../lib/sound';
-import { formatBRL, formatOrderNumber, formatTimeBR, getBahiaParts } from '../lib/format';
+import {
+  formatBRL,
+  formatDateTimeBR,
+  formatOrderNumber,
+  formatTimeBR,
+  getBahiaParts,
+} from '../lib/format';
 
 const PAYMENT_PILLS = [
   { id: 'dinheiro', label: 'Dinheiro', active: 'bg-amber-600 text-white border-amber-600' },
@@ -60,6 +75,7 @@ export default function CashClosingTab({
   onRefresh,
   onTestPrint,
   onPrintClosing,
+  onReprintOrder,
 }) {
   const [form, setForm] = useState(() => ({ ...settings }));
   const [openingCashInput, setOpeningCashInput] = useState(() =>
@@ -67,6 +83,15 @@ export default function CashClosingTab({
   );
   const [countedCashInput, setCountedCashInput] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('all');
+  const [reportPeriod, setReportPeriod] = useState('today'); // today | yesterday | 7d | month
+  const [reportOrders, setReportOrders] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportSearch, setReportSearch] = useState('');
+  const [inspectOrder, setInspectOrder] = useState(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [inspectRegister, setInspectRegister] = useState(null);
+  const [closeStep, setCloseStep] = useState(null); // null | 'open_orders_warn' | 'confirm_values'
+  const [closingBusy, setClosingBusy] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
@@ -154,6 +179,7 @@ export default function CashClosingTab({
       : null;
 
     return {
+      registerId: cashSession?.registerId || null,
       confirmedCount: confirmed.length,
       onlineCount: online.length,
       balcaoCount: balcao.length,
@@ -180,7 +206,52 @@ export default function CashClosingTab({
       countedCash: countedCash !== null && Number.isFinite(countedCash) ? countedCash : null,
       drawerDiff,
     };
-  }, [orders, openingCash, countedCash, cashSession?.movements, cashSession?.openedAt, cashSession?.openingNote]);
+  }, [orders, openingCash, countedCash, cashSession?.registerId, cashSession?.movements, cashSession?.openedAt, cashSession?.openingNote]);
+
+  const openOrdersCount = useMemo(() => {
+    return (allTodayOrders || []).filter((o) =>
+      ['awaiting_pix', 'pix_reported', 'preparing', 'ready'].includes(o.status)
+    ).length;
+  }, [allTodayOrders]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return closedRegisters;
+    return closedRegisters.filter((reg) => {
+      const idStr = reg.registerId ? `#${reg.registerId}` : '';
+      const dateStr = reg.closedAt ? formatDateTimeBR(reg.closedAt).toLowerCase() : '';
+      const noteStr = (reg.openingNote || '').toLowerCase();
+      return idStr.includes(q) || dateStr.includes(q) || noteStr.includes(q);
+    });
+  }, [closedRegisters, historySearch]);
+
+  function handleStartCloseFlow() {
+    if (openOrdersCount > 0) {
+      setCloseStep('open_orders_warn');
+    } else {
+      setCloseStep('confirm_values');
+    }
+  }
+
+  async function handleFinalizeClose(andPrint = false) {
+    if (closingBusy) return;
+    setClosingBusy(true);
+    try {
+      const closedAt = new Date().toISOString();
+      const snapshot = {
+        ...stats,
+        closedAt,
+        grandTotalFinal: stats.grandTotalWithMovements,
+      };
+      await onCloseRegister?.(snapshot);
+      setCloseStep(null);
+      if (andPrint) {
+        onPrintClosing?.({ ...snapshot, detailed: false });
+      }
+    } finally {
+      setClosingBusy(false);
+    }
+  }
 
   function handleOpeningCashChange(val) {
     setOpeningCashInput(val);
@@ -189,21 +260,115 @@ export default function CashClosingTab({
     onCashSessionChange?.(updated);
   }
 
+  async function loadReportPeriod(periodId) {
+    setReportPeriod(periodId);
+    if (periodId === 'today') {
+      setReportOrders(null);
+      return;
+    }
+    setReportLoading(true);
+    try {
+      const { dateStr } = getBahiaParts();
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const base = new Date(Date.UTC(y, m - 1, d));
+      const fmt = (dt) => dt.toISOString().slice(0, 10);
+      let start = dateStr;
+      let end = dateStr;
+      if (periodId === 'yesterday') {
+        const yest = new Date(base.getTime() - 86400000);
+        start = fmt(yest);
+        end = fmt(yest);
+      } else if (periodId === '7d') {
+        const past = new Date(base.getTime() - 6 * 86400000);
+        start = fmt(past);
+        end = dateStr;
+      } else if (periodId === 'month') {
+        start = `${String(y)}-${String(m).padStart(2, '0')}-01`;
+        end = dateStr;
+      }
+      const list = await fetchOrdersByDateRange(start, end);
+      setReportOrders(list);
+    } catch (err) {
+      console.error('Erro ao buscar relatório por período:', err);
+    } finally {
+      setReportLoading(false);
+    }
+  }
+
   const confirmedOrdersList = useMemo(() => {
-    return orders
+    const source = reportPeriod === 'today' ? orders : reportOrders || [];
+    const q = reportSearch.trim().toLowerCase();
+    return source
       .filter((o) => ['preparing', 'ready', 'delivered'].includes(o.status))
       .filter((o) => paymentFilter === 'all' || o.payment_method === paymentFilter)
-      .sort((a, b) => b.order_number - a.order_number);
-  }, [orders, paymentFilter]);
+      .filter((o) => {
+        if (!q) return true;
+        return (
+          (o.customer_name || '').toLowerCase().includes(q) ||
+          String(o.order_number).includes(q.replace('#', '')) ||
+          formatOrderNumber(o.order_number).includes(q)
+        );
+      })
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [orders, reportOrders, reportPeriod, paymentFilter, reportSearch]);
+
+  const PAYMENT_LABELS = {
+    dinheiro: 'Dinheiro',
+    pix: 'Pix',
+    debito: 'Débito',
+    credito: 'Crédito',
+  };
 
   async function handleFixPayment(order, newMethod) {
     if (order.payment_method === newMethod || updatingOrderId) return;
+    const oldLabel = PAYMENT_LABELS[order.payment_method] || order.payment_method;
+    const newLabel = PAYMENT_LABELS[newMethod] || newMethod;
+    if (
+      !window.confirm(
+        `Deseja realmente alterar a forma de pagamento do pedido ${formatOrderNumber(
+          order.order_number
+        )} (${formatBRL(order.total)}) de ${oldLabel.toUpperCase()} para ${newLabel.toUpperCase()}?`
+      )
+    ) {
+      return;
+    }
     setUpdatingOrderId(order.id);
     try {
-      await updateOrderPaymentMethod(order.id, newMethod);
+      const updated = await updateOrderPaymentMethod(order.id, newMethod);
+      if (inspectOrder?.id === order.id && updated) {
+        setInspectOrder(updated);
+      }
+      if (reportPeriod !== 'today') {
+        await loadReportPeriod(reportPeriod);
+      }
       await onRefresh();
     } catch (err) {
       alert(err.message || 'Erro ao alterar forma de pagamento.');
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  }
+
+  async function handleCancelReportOrder(order, restock) {
+    if (!order || updatingOrderId) return;
+    const msg = restock
+      ? `Deseja realmente CANCELAR o pedido ${formatOrderNumber(order.order_number)} (${formatBRL(
+          order.total
+        )}) e DEVOLVER os itens ao estoque?`
+      : `Deseja realmente CANCELAR o pedido ${formatOrderNumber(order.order_number)} (${formatBRL(
+          order.total
+        )}) SEM devolver ao estoque?`;
+    if (!window.confirm(msg)) return;
+    setUpdatingOrderId(order.id);
+    try {
+      await cancelOrderAtomic(order.id, restock, 'Cancelado via Relatório de Recebimentos');
+      setInspectOrder(null);
+      if (reportPeriod !== 'today') {
+        await loadReportPeriod(reportPeriod);
+      }
+      await onRefresh();
+    } catch (err) {
+      alert(err.message || 'Erro ao cancelar pedido.');
     } finally {
       setUpdatingOrderId(null);
     }
@@ -268,6 +433,13 @@ export default function CashClosingTab({
 
   async function handleSaveSettings(e) {
     e.preventDefault();
+    if (
+      !window.confirm(
+        'Deseja realmente salvar as alterações nas configurações da loja, Pix, PIN e impressora?'
+      )
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       await updateStoreSettings({
@@ -343,68 +515,6 @@ export default function CashClosingTab({
               <span>Abrir Novo Caixa</span>
             </button>
           </div>
-
-          {closedRegisters.length > 0 && (
-            <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <History className="w-4 h-4 text-slate-400" />
-                <span>Caixas Fechados Recentemente (reimpressão e relatório)</span>
-              </h4>
-              <div className="space-y-2">
-                {closedRegisters.slice(0, 5).map((reg) => (
-                  <div
-                    key={reg.id}
-                    className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-900 tabular-nums">
-                        Fechado em{' '}
-                        {new Date(reg.closedAt).toLocaleString('pt-BR', {
-                          timeZone: 'America/Bahia',
-                          day: '2-digit',
-                          month: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}{' '}
-                        • <span className="font-mono font-bold text-[#9B2B1B]">{formatBRL(reg.totalRevenue)}</span>
-                      </p>
-                      <p className="text-[11px] text-slate-500 tabular-nums">
-                        {reg.confirmedCount} pedidos • Dinheiro {formatBRL(reg.byPayment?.dinheiro)} • Pix{' '}
-                        {formatBRL(reg.byPayment?.pix)} • Déb {formatBRL(reg.byPayment?.debito)} • Créd{' '}
-                        {formatBRL(reg.byPayment?.credito)}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onPrintClosing?.({ ...reg, detailed: false })}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>Imprimir Resumo</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPrintClosing?.({ ...reg, detailed: true })}
-                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>Detalhado</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyWhatsAppReport(reg)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>WhatsApp</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </section>
       ) : (
       <section className="glass-card rounded-2xl p-5 space-y-5">
@@ -468,15 +578,15 @@ export default function CashClosingTab({
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    'Encerrar e fechar o caixa agora? O resumo ficará salvo no histórico de fechamentos e o painel será zerado para o próximo expediente.'
-                  )
-                ) {
-                  onCloseRegister?.(stats);
-                }
-              }}
+              onClick={onOpenCashModal}
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <Wallet className="w-4 h-4" />
+              <span>Movimentação / Acréscimos</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleStartCloseFlow}
               className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
@@ -633,26 +743,61 @@ export default function CashClosingTab({
           </div>
         </div>
 
-        {/* Conferência e correção de pagamentos */}
+        {/* RELATÓRIO DE RECEBIMENTOS — ALTERAÇÃO RESTRITA VIA ÍCONE (i) */}
         <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                 <ArrowLeftRight className="w-4 h-4 text-slate-600" />
-                <span>Lançamentos de Hoje — Corrigir Pagamento</span>
+                <span>Relatório de Recebimentos — Alteração e Cancelamento Restritos</span>
               </h4>
               <p className="text-xs text-slate-500">
-                Lançou algum pedido na forma errada? Clique na opção correta abaixo — os totais
-                recalculam na hora.
+                Para alterar forma de pagamento (Débito/Crédito/Pix/Dinheiro) ou cancelar um lançamento errado, clique no ícone <strong>(i)</strong> da linha desejada.
               </p>
             </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'today', label: 'Hoje (Caixa)' },
+                { id: 'yesterday', label: 'Ontem' },
+                { id: '7d', label: '7 dias' },
+                { id: 'month', label: 'Mês Atual' },
+              ].map((per) => (
+                <button
+                  key={per.id}
+                  type="button"
+                  onClick={() => loadReportPeriod(per.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition ${
+                    reportPeriod === per.id
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Calendar className="w-3 h-3" />
+                  <span>{per.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={reportSearch}
+                onChange={(e) => setReportSearch(e.target.value)}
+                placeholder="Pesquisar por cliente ou nº do pedido..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium"
+              />
+            </div>
+
             <div className="flex flex-wrap gap-1">
               {[
-                { id: 'all', label: `Todos (${stats.confirmedCount})` },
-                { id: 'dinheiro', label: `Dinheiro (${stats.countsByPayment.dinheiro})` },
-                { id: 'pix', label: `Pix (${stats.countsByPayment.pix})` },
-                { id: 'debito', label: `Débito (${stats.countsByPayment.debito})` },
-                { id: 'credito', label: `Crédito (${stats.countsByPayment.credito})` },
+                { id: 'all', label: 'Todos' },
+                { id: 'dinheiro', label: 'Dinheiro' },
+                { id: 'pix', label: 'Pix' },
+                { id: 'debito', label: 'Débito' },
+                { id: 'credito', label: 'Crédito' },
               ].map((f) => (
                 <button
                   key={f.id}
@@ -670,62 +815,96 @@ export default function CashClosingTab({
             </div>
           </div>
 
-          {confirmedOrdersList.length === 0 ? (
-            <p className="text-xs text-slate-400 py-4 text-center">
-              Nenhuma venda confirmada neste filtro hoje.
+          {reportLoading ? (
+            <p className="text-xs text-slate-400 py-6 text-center">Carregando recebimentos...</p>
+          ) : confirmedOrdersList.length === 0 ? (
+            <p className="text-xs text-slate-400 py-6 text-center">
+              Nenhuma venda confirmada neste filtro/período.
             </p>
           ) : (
-            <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto bg-white rounded-xl border border-slate-200">
-              {confirmedOrdersList.map((o) => {
-                const isUpdating = updatingOrderId === o.id;
-                return (
-                  <div
-                    key={o.id}
-                    className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-[190px]">
-                      <span className="font-mono font-bold text-sm text-[#9B2B1B]">
-                        {formatOrderNumber(o.order_number)}
-                      </span>
-                      <div>
-                        <p className="font-semibold text-slate-900 leading-tight">
-                          {o.customer_name}
-                        </p>
-                        <p className="text-[11px] text-slate-500 flex items-center gap-1">
+            <div className="overflow-x-auto bg-white rounded-xl border border-slate-200 max-h-96 overflow-y-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                  <tr>
+                    <th className="py-2 px-3">Origem</th>
+                    <th className="py-2 px-3">Cliente</th>
+                    <th className="py-2 px-3">Cód. Pedido</th>
+                    <th className="py-2 px-3">Recebido Em</th>
+                    <th className="py-2 px-3">Forma Pagto</th>
+                    <th className="py-2 px-3 text-right">Total Recebido</th>
+                    <th className="py-2 px-3 text-center">Abrir</th>
+                    <th className="py-2 px-3 text-center">Cancelar</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {confirmedOrdersList.map((o) => (
+                    <tr key={o.id} className="hover:bg-sky-50/50 transition">
+                      <td className="py-2 px-3 whitespace-nowrap text-slate-600 font-medium">
+                        <span className="inline-flex items-center gap-1">
                           {o.origin === 'balcao' ? (
-                            <><Store className="w-3 h-3" /> Balcão</>
+                            <><Store className="w-3.5 h-3.5 text-slate-400" /> Balcão</>
                           ) : (
-                            <><Smartphone className="w-3 h-3" /> Online</>
-                          )}{' '}
-                          • {formatTimeBR(o.created_at)} •{' '}
-                          <strong className="font-mono text-slate-900">{formatBRL(o.total)}</strong>
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {PAYMENT_PILLS.map((pill) => {
-                        const selected = o.payment_method === pill.id;
-                        return (
-                          <button
-                            key={pill.id}
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() => handleFixPayment(o, pill.id)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer disabled:opacity-50 ${
-                              selected
-                                ? pill.active
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
-                            }`}
-                          >
-                            {pill.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
+                            <><Smartphone className="w-3.5 h-3.5 text-slate-400" /> Online</>
+                          )}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-semibold text-slate-900 max-w-[180px] truncate">
+                        {o.customer_name || 'Não informado'}
+                      </td>
+                      <td className="py-2 px-3 font-mono font-bold text-[#9B2B1B] whitespace-nowrap">
+                        {formatOrderNumber(o.order_number)}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">
+                        {reportPeriod === 'today'
+                          ? formatTimeBR(o.created_at)
+                          : formatDateTimeBR(o.created_at)}
+                      </td>
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[11px]">
+                          {PAYMENT_LABELS[o.payment_method] || o.payment_method}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatBRL(o.total)}
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setInspectOrder(o)}
+                          className="p-1.5 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 cursor-pointer"
+                          title="Abrir pedido para alterar pagamento ou cancelar"
+                        >
+                          <Info className="w-4 h-4" />
+                        </button>
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          type="button"
+                          disabled={updatingOrderId === o.id}
+                          onClick={() => handleCancelReportOrder(o, true)}
+                          className="p-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer disabled:opacity-40"
+                          title="Cancelar pedido e devolver itens ao estoque"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="sticky bottom-0 bg-slate-100 border-t border-slate-200 font-bold text-xs text-slate-900">
+                  <tr>
+                    <td colSpan={5} className="py-2 px-3">
+                      {confirmedOrdersList.length} recebimento(s) no filtro
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums">
+                      {formatBRL(
+                        confirmedOrdersList.reduce((s, o) => s + (Number(o.total) || 0), 0)
+                      )}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           )}
         </div>
@@ -755,6 +934,134 @@ export default function CashClosingTab({
         )}
       </section>
       )}
+
+      {/* HISTÓRICO DEDICADO DE CAIXAS FECHADOS (SEMPRE VISÍVEL — 2ª VIA DE IMPRESSÃO) */}
+      <section className="glass-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700">
+              <History className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Histórico de Caixas (2ª Via de Impressão)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Todos os caixas fechados ficam arquivados aqui. Esqueceu de imprimir ao fechar? Clique em <strong>2ª Via Cupom</strong> ou <strong>Detalhado</strong> a qualquer momento.
+              </p>
+            </div>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder="Buscar por #Id, data ou obs..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-slate-400"
+            />
+          </div>
+        </div>
+
+        {filteredHistory.length === 0 ? (
+          <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 py-8 px-4 text-center text-xs text-slate-500">
+            {closedRegisters.length === 0
+              ? 'Nenhum caixa fechado registrado ainda. Assim que você encerrar um caixa, ele aparecerá automaticamente aqui com opção de 2ª via.'
+              : 'Nenhum caixa encontrado para essa busca.'}
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-96 rounded-xl border border-slate-200 bg-white">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="sticky top-0 bg-slate-100 text-slate-600 border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                <tr>
+                  <th className="py-2.5 px-3 font-bold">Id Caixa</th>
+                  <th className="py-2.5 px-3 font-bold">Abertura</th>
+                  <th className="py-2.5 px-3 font-bold">Fechamento</th>
+                  <th className="py-2.5 px-3 font-bold text-center">Pedidos</th>
+                  <th className="py-2.5 px-3 font-bold text-right">Somente Dinheiro</th>
+                  <th className="py-2.5 px-3 font-bold text-right">Saldo Final (Tudo)</th>
+                  <th className="py-2.5 px-3 font-bold text-right">2ª Via / Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredHistory.map((reg) => {
+                  const totalFinal =
+                    reg.grandTotalFinal ??
+                    (Number(reg.openingCash) || 0) +
+                      (Number(reg.totalRevenue) || 0) +
+                      (Number(reg.extraInAll) || 0) -
+                      (Number(reg.extraOutAll) || 0);
+                  return (
+                    <tr key={reg.id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        {reg.registerId ? `#${reg.registerId}` : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                        {reg.openedAt ? formatDateTimeBR(reg.openedAt) : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] font-semibold text-slate-800 whitespace-nowrap">
+                        {reg.closedAt ? formatDateTimeBR(reg.closedAt) : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono text-slate-700">
+                        {reg.confirmedCount ?? 0}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-sky-700 tabular-nums whitespace-nowrap">
+                        {formatBRL(reg.expectedDrawer ?? reg.cashDrawerFinal ?? 0)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                        {formatBRL(totalFinal)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setInspectRegister(reg)}
+                            className="p-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 cursor-pointer"
+                            title="Ver detalhes completos deste caixa"
+                          >
+                            <Info className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPrintClosing?.({ ...reg, detailed: false, isReprint: true })
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            title="Imprimir 2ª via resumida em cupom 80mm"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>2ª Via Cupom</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPrintClosing?.({ ...reg, detailed: true, isReprint: true })
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            title="Imprimir 2ª via detalhada (com pedidos e itens)"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Detalhado</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => copyWhatsAppReport(reg)}
+                            className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                            title="Copiar resumo deste caixa para WhatsApp"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Preferências deste Computador */}
       <section className="glass-card rounded-2xl p-5 space-y-4">
@@ -1079,6 +1386,387 @@ export default function CashClosingTab({
           </button>
         </div>
       </form>
+
+      {/* Modal Restrito de Auditoria / Alteração / Cancelamento do Recebimento (ícone i) */}
+      {inspectOrder && (
+        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-3 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto overscroll-contain shadow-2xl border border-slate-200 animate-fade-up">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-2xl font-bold text-amber-400">
+                  {formatOrderNumber(inspectOrder.order_number)}
+                </span>
+                <div>
+                  <h3 className="font-bold text-sm">{inspectOrder.customer_name}</h3>
+                  <p className="text-[11px] text-slate-400">
+                    {inspectOrder.origin === 'balcao' ? 'Venda Balcão' : 'Pedido Online'} •{' '}
+                    {formatDateTimeBR(inspectOrder.created_at)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectOrder(null)}
+                className="p-1.5 rounded-full hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Itens do pedido */}
+              <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                <div className="divide-y divide-slate-100 p-3 space-y-1.5">
+                  {(inspectOrder.items || []).map((it, idx) => (
+                    <div key={idx} className="flex justify-between text-xs font-semibold pt-1 first:pt-0 text-slate-800">
+                      <span>
+                        {it.qty}x {it.name}
+                        {it.flavor ? ` (${it.flavor})` : ''}
+                      </span>
+                      <span className="font-mono">
+                        {formatBRL(it.line_total ?? it.unit_price * it.qty)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-600">Total Recebido</span>
+                  <span className="font-mono text-lg font-bold text-slate-900">
+                    {formatBRL(inspectOrder.total)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Alteração restrita da forma de pagamento */}
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2">
+                <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <ArrowLeftRight className="w-4 h-4 text-slate-600" />
+                  <span>Alterar Forma de Pagamento (exige confirmação)</span>
+                </p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {PAYMENT_PILLS.map((pill) => {
+                    const selected = inspectOrder.payment_method === pill.id;
+                    return (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        disabled={updatingOrderId === inspectOrder.id || selected}
+                        onClick={() => handleFixPayment(inspectOrder, pill.id)}
+                        className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:cursor-default ${
+                          selected
+                            ? pill.active
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Reimprimir e Cancelar */}
+              <div className="space-y-2">
+                {onReprintOrder && (
+                  <button
+                    type="button"
+                    onClick={() => onReprintOrder(inspectOrder)}
+                    className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Reimprimir Comanda</span>
+                  </button>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={updatingOrderId === inspectOrder.id}
+                    onClick={() => handleCancelReportOrder(inspectOrder, true)}
+                    className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                    <span>Cancelar + Devolver estoque</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updatingOrderId === inspectOrder.id}
+                    onClick={() => handleCancelReportOrder(inspectOrder, false)}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                  >
+                    Cancelar (sem devolver)
+                  </button>
+                </div>
+              </div>
+
+              {inspectOrder.events?.length > 0 && (
+                <div className="pt-2 border-t border-slate-100">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Histórico de Auditoria
+                  </p>
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {inspectOrder.events.map((ev, i) => (
+                      <div key={i} className="text-[11px] text-slate-600 flex items-start gap-2">
+                        <span className="font-mono text-slate-400 shrink-0">
+                          {formatTimeBR(ev.at)}
+                        </span>
+                        <span>{ev.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Detalhes de um Caixa Fechado (Histórico — 2ª Via) */}
+      {inspectRegister && (
+        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-3 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto overscroll-contain shadow-2xl border border-slate-200 animate-fade-up">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm">
+                  Caixa Fechado {inspectRegister.registerId ? `#${inspectRegister.registerId}` : ''}
+                </h3>
+                <p className="text-[11px] text-slate-400 font-mono">
+                  Fechado em {inspectRegister.closedAt ? formatDateTimeBR(inspectRegister.closedAt) : '—'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectRegister(null)}
+                className="p-1.5 rounded-full hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <p className="text-[10px] font-semibold text-slate-500 uppercase">Abertura</p>
+                  <p className="font-mono font-bold text-slate-800 mt-0.5">
+                    {inspectRegister.openedAt ? formatDateTimeBR(inspectRegister.openedAt) : '—'}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <p className="text-[10px] font-semibold text-slate-500 uppercase">Saldo Inicial</p>
+                  <p className="font-mono font-bold text-slate-800 mt-0.5">
+                    {formatBRL(inspectRegister.openingCash || 0)}
+                  </p>
+                </div>
+              </div>
+
+              {inspectRegister.openingNote && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-amber-950">
+                  <strong>Observação:</strong> {inspectRegister.openingNote}
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-slate-200 p-3.5 space-y-1.5">
+                <p className="font-bold text-slate-800 pb-1 border-b border-slate-100">
+                  Resumo por Forma de Pagamento ({inspectRegister.confirmedCount ?? 0} pedidos)
+                </p>
+                <div className="flex justify-between">
+                  <span>Dinheiro ({inspectRegister.countsByPayment?.dinheiro ?? 0}x)</span>
+                  <span className="font-mono font-bold">{formatBRL(inspectRegister.byPayment?.dinheiro)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Pix ({inspectRegister.countsByPayment?.pix ?? 0}x)</span>
+                  <span className="font-mono font-bold">{formatBRL(inspectRegister.byPayment?.pix)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Débito ({inspectRegister.countsByPayment?.debito ?? 0}x)</span>
+                  <span className="font-mono font-bold">{formatBRL(inspectRegister.byPayment?.debito)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Crédito ({inspectRegister.countsByPayment?.credito ?? 0}x)</span>
+                  <span className="font-mono font-bold">{formatBRL(inspectRegister.byPayment?.credito)}</span>
+                </div>
+                {(inspectRegister.extraInAll > 0 || inspectRegister.extraOutAll > 0) && (
+                  <div className="pt-1.5 mt-1.5 border-t border-slate-100 space-y-1">
+                    <div className="flex justify-between text-emerald-700 font-semibold">
+                      <span>(+) Acréscimos / Entradas</span>
+                      <span className="font-mono">{formatBRL(inspectRegister.extraInAll)}</span>
+                    </div>
+                    <div className="flex justify-between text-rose-600 font-semibold">
+                      <span>(-) Sangrias / Saídas</span>
+                      <span className="font-mono">{formatBRL(inspectRegister.extraOutAll)}</span>
+                    </div>
+                  </div>
+                )}
+                <div className="pt-2 mt-2 border-t border-slate-200 flex justify-between font-bold text-sky-700">
+                  <span>Somente Dinheiro (Gaveta):</span>
+                  <span className="font-mono">
+                    {formatBRL(inspectRegister.expectedDrawer ?? inspectRegister.cashDrawerFinal ?? 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between font-bold text-sm text-emerald-700">
+                  <span>Saldo Final (TUDO):</span>
+                  <span className="font-mono">
+                    {formatBRL(
+                      inspectRegister.grandTotalFinal ??
+                        (Number(inspectRegister.openingCash) || 0) +
+                          (Number(inspectRegister.totalRevenue) || 0) +
+                          (Number(inspectRegister.extraInAll) || 0) -
+                          (Number(inspectRegister.extraOutAll) || 0)
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPrintClosing?.({ ...inspectRegister, detailed: false, isReprint: true })
+                  }
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Imprimir 2ª Via (Cupom)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPrintClosing?.({ ...inspectRegister, detailed: true, isReprint: true })
+                  }
+                  className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>2ª Via Detalhada</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sub-modal 1: Alerta de Pedidos Abertos ao Fechar Caixa */}
+      {closeStep === 'open_orders_warn' && (
+        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden animate-fade-up">
+            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+              <span className="text-xs font-bold">Atenção</span>
+              <button
+                type="button"
+                onClick={() => setCloseStep(null)}
+                className="p-1 rounded hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-5">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                  <HelpCircle className="w-6 h-6" />
+                </div>
+                <p className="text-sm font-medium text-slate-800">
+                  Existem <strong>{openOrdersCount} pedido(s) aberto(s)</strong> nas colunas do
+                  painel. Deseja fechar o caixa mesmo assim?
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCloseStep('confirm_values')}
+                  className="px-6 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  Sim
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCloseStep(null)}
+                  className="px-6 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer"
+                >
+                  Não
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sub-modal 2: Confirmação Final de Fechamento de Caixa */}
+      {closeStep === 'confirm_values' && (
+        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden animate-fade-up">
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+              <span className="text-sm font-bold">Fechamento do Caixa</span>
+              <button
+                type="button"
+                onClick={() => setCloseStep(null)}
+                className="p-1 rounded hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4 text-center">
+              <div>
+                <h4 className="text-lg font-bold text-slate-900">
+                  Confirma o fechamento do seu caixa?
+                </h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Faça a conferência dos seguintes valores na gaveta do seu caixa:
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+                  <p className="text-xs font-semibold text-slate-600">Apenas Dinheiro</p>
+                  <p className="font-mono text-2xl font-extrabold text-sky-600 mt-1 tabular-nums">
+                    {formatBRL(stats.expectedDrawer)}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+                  <p className="text-xs font-semibold text-slate-600">Saldo Final</p>
+                  <p className="font-mono text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">
+                    {formatBRL(stats.grandTotalWithMovements)}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-500">
+                Saldo final: Dinheiro + Pix + Cartões + Acréscimos - Saídas.
+                <br />O fechamento ficará salvo no <strong>Histórico de Caixas</strong> para 2ª via.
+              </p>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setCloseStep(null)}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Voltar</span>
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={closingBusy}
+                  onClick={() => handleFinalizeClose(true)}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Finalizar e Imprimir</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={closingBusy}
+                  onClick={() => handleFinalizeClose(false)}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Finalizar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

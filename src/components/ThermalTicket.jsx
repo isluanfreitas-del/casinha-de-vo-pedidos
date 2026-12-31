@@ -42,7 +42,7 @@ export default function ThermalTicket({ order, closingReport, settings, isReprin
             background: '#fff',
           }}
         >
-          {/* Cabeçalho igual Consumer */}
+          {/* Cabeçalho do Fechamento */}
           <div style={{ borderBottom: '1px dashed #000', paddingBottom: '6px', marginBottom: '6px' }}>
             <div style={{ fontWeight: 900, fontSize: width === '58mm' ? '13px' : '14px' }}>
               {(settings?.store_name || 'CASINHA DE VO').toUpperCase()} RESTAURANTE
@@ -50,11 +50,21 @@ export default function ThermalTicket({ order, closingReport, settings, isReprin
             <div style={{ fontWeight: 900, fontSize: '12px' }}>
               FECHAMENTO DE CAIXA {detailed ? '(DETALHADO)' : '(RESUMO)'}
             </div>
+            {closingReport.isReprint && (
+              <div style={{ fontWeight: 900, fontSize: '11px', marginTop: '2px', border: '1px solid #000', display: 'inline-block', padding: '0 5px' }}>
+                *** 2a VIA (HISTORICO) ***
+              </div>
+            )}
+            {closingReport.registerId && (
+              <div style={{ fontSize: '11px', fontWeight: 700, marginTop: '2px' }}>
+                Id do Caixa: #{closingReport.registerId}
+              </div>
+            )}
             <div style={{ fontSize: '11px', marginTop: '3px' }}>
               Abertura: {closingReport.openedAt ? formatDateTimeBR(closingReport.openedAt) : formatDateTimeBR(new Date().toISOString())}
             </div>
             <div style={{ fontSize: '11px' }}>
-              Fechamento: {formatDateTimeBR(new Date().toISOString())}
+              Fechamento: {closingReport.closedAt ? formatDateTimeBR(closingReport.closedAt) : formatDateTimeBR(new Date().toISOString())}
             </div>
             <div style={{ fontSize: '11px', marginTop: '2px' }}>
               Obs: {closingReport.openingNote || `Aberto por ${(settings?.store_name || 'CASINHA DE VO').toUpperCase()} RESTAURANTE`}
